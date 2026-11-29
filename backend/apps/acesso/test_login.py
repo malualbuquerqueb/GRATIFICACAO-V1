@@ -1,6 +1,6 @@
-
 import json
 
+from django.core.cache import cache
 from django.test import TestCase, Client
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
@@ -9,6 +9,7 @@ from django.contrib.auth.models import Group
 class LoginTests(TestCase):
 
     def setUp(self):
+        cache.clear()  # zera o contador do rate limit entre os testes
         self.usuario = get_user_model().objects.create_user(
             username="usuario_teste",
             password="SenhaForteTeste123!"
@@ -154,3 +155,57 @@ class LoginTests(TestCase):
             "COM-CSRF",
             {item["codigo"] for item in normas.json()},
         )
+
+
+class RateLimitLoginAtrasDoProxyTests(TestCase):
+    """
+    Em produção o login passa por CloudFront -> ALB. O rate limit precisa usar
+    o IP real do usuário (penúltimo item do X-Forwarded-For) + o usuário
+    informado, e não o IP do balanceador, senão todos dividem o mesmo contador.
+    """
+
+    URL = "/api/auth/login/"
+    IP_CLOUDFRONT = "192.0.2.250"  # IP de documentação (fictício)
+
+    def setUp(self):
+        cache.clear()
+        get_user_model().objects.create_user(
+            username="ana",
+            password="SenhaForteTeste123!"
+        )
+
+    def _login(self, username, ip_usuario, senha="senha_incorreta"):
+        return self.client.post(
+            self.URL,
+            data=json.dumps({"username": username, "password": senha}),
+            content_type="application/json",
+            HTTP_X_FORWARDED_FOR=f"{ip_usuario}, {self.IP_CLOUDFRONT}",
+        )
+
+    def test_bloqueia_apos_5_tentativas_do_mesmo_ip_e_usuario(self):
+        for _ in range(5):
+            self.assertEqual(self._login("ana", "198.51.100.1").status_code, 401)
+        self.assertEqual(self._login("ana", "198.51.100.1").status_code, 429)
+
+    def test_outro_ip_nao_e_bloqueado(self):
+        for _ in range(6):
+            self._login("ana", "198.51.100.1")
+        self.assertEqual(self._login("ana", "198.51.100.2").status_code, 401)
+
+    def test_outro_usuario_no_mesmo_ip_nao_e_bloqueado(self):
+        for _ in range(6):
+            self._login("ana", "198.51.100.1")
+        self.assertEqual(self._login("bruno", "198.51.100.1").status_code, 401)
+
+    def test_ip_forjado_pelo_cliente_e_ignorado(self):
+        # O cliente tenta "trocar de IP" mandando X-Forwarded-For próprio;
+        # o IP real (penúltimo) continua o mesmo, então segue bloqueado.
+        for _ in range(5):
+            self._login("ana", "198.51.100.1")
+        resposta = self.client.post(
+            self.URL,
+            data=json.dumps({"username": "ana", "password": "x"}),
+            content_type="application/json",
+            HTTP_X_FORWARDED_FOR=f"203.0.113.9, 198.51.100.1, {self.IP_CLOUDFRONT}",
+        )
+        self.assertEqual(resposta.status_code, 429)

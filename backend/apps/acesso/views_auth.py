@@ -1,4 +1,3 @@
-
 from django.contrib.auth import authenticate, login, logout
 from django.http import JsonResponse
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -13,6 +12,40 @@ import json
 
 logger = logging.getLogger("sggd.seguranca")
 
+
+def _ip_cliente(request):
+    """
+    IP real do usuário atrás de CloudFront -> ALB.
+
+    O CloudFront acrescenta o IP do usuário ao X-Forwarded-For e o ALB
+    acrescenta o IP do CloudFront. Por isso o IP real é o penúltimo da lista;
+    os anteriores podem ter sido forjados pelo próprio cliente.
+    Sem proxy (ambiente local), usa o REMOTE_ADDR.
+    """
+    xff = [
+        ip.strip()
+        for ip in request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")
+        if ip.strip()
+    ]
+    if len(xff) >= 2:
+        return xff[-2]
+    if len(xff) == 1:
+        return xff[0]
+    return request.META.get("REMOTE_ADDR", "")
+
+
+def chave_login(group, request):
+    """Chave do rate limit: IP real + usuário informado no corpo JSON."""
+    usuario = ""
+    try:
+        dados = json.loads(request.body)
+        if isinstance(dados, dict) and isinstance(dados.get("username"), str):
+            usuario = dados["username"].strip().lower()[:150]
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        pass
+    return f"{_ip_cliente(request)}:{usuario}"
+
+
 @require_GET
 @ensure_csrf_cookie
 def csrf(request):
@@ -21,7 +54,7 @@ def csrf(request):
 
 @require_POST
 @csrf_protect
-@ratelimit(key="ip", rate="5/m", method="POST", block=False)
+@ratelimit(key=chave_login, rate="5/m", method="POST", block=False)
 def login_view(request):
     if getattr(request, "limited", False):
         logger.warning("Login bloqueado por rate limiting")
