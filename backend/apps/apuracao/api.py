@@ -20,9 +20,14 @@ def _erro(exc: ValidationError) -> Response:
 
 
 class Ciclos(APIView):
-    """GET /api/apuracao/ciclos/ — lista e progresso por status."""
+    """GET lista os ciclos. POST abre o ciclo de uma competência (ano e mês)."""
 
-    permission_classes = [IsAuthenticated]
+    permissoes_exigidas = (PERMISSAO_ENCERRAR_CICLO,)
+
+    def get_permissions(self):
+        if self.request.method == "POST":
+            return [ExigePermissao()]
+        return [IsAuthenticated()]
 
     def get(self, request):
         ciclos = Ciclo.objects.all()
@@ -32,6 +37,19 @@ class Ciclos(APIView):
                 "ciclos": CicloSerializer(ciclos, many=True).data,
             }
         )
+
+    def post(self, request):
+        try:
+            ciclo = services.abrir_ciclo(
+                request.user,
+                request.data.get("ano"),
+                request.data.get("mes"),
+            )
+        except ValidationError as exc:
+            return _erro(exc)
+        except PermissionDenied:
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        return Response(CicloSerializer(ciclo).data, status=status.HTTP_201_CREATED)
 
 
 class EncerrarCiclo(APIView):

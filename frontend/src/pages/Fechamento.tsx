@@ -1,15 +1,83 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { StatusBadge } from '../components/StatusBadge';
-import { ErroApi } from '../services/api';
+import { api, ErroApi } from '../services/api';
+import type { CompetenciaNormativa } from '../types/normativa';
+
+const MESES = [
+  '',
+  'Janeiro',
+  'Fevereiro',
+  'Março',
+  'Abril',
+  'Maio',
+  'Junho',
+  'Julho',
+  'Agosto',
+  'Setembro',
+  'Outubro',
+  'Novembro',
+  'Dezembro',
+];
+
+function identificador(ano: number, mes: number) {
+  return `${ano}-${String(mes).padStart(2, '0')}`;
+}
 
 const ETAPAS = ['Aberto', 'Encerrado'] as const;
 
 export function Fechamento() {
-  const { registros, competenciaId, competencias, estadoCiclos, fecharCompetencia } = useApp();
+  const { registros, competenciaId, competencias, estadoCiclos, fecharCompetencia, abrirCiclo, autenticado } =
+    useApp();
   const [confirmando, setConfirmando] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState('');
+  const [normativas, setNormativas] = useState<CompetenciaNormativa[]>([]);
+  const [abrindoId, setAbrindoId] = useState('');
+  const [erroAbertura, setErroAbertura] = useState('');
+
+  useEffect(() => {
+    if (!autenticado) {
+      setNormativas([]);
+      return;
+    }
+    let ativo = true;
+    api
+      .listarCompetenciasNormativa()
+      .then((lista) => {
+        if (ativo) setNormativas(lista);
+      })
+      .catch(() => {
+        if (ativo) setNormativas([]);
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [autenticado]);
+
+  const semCiclo = useMemo(() => {
+    const comCiclo = new Set(competencias.map((ciclo) => ciclo.id));
+    return normativas
+      .filter((item) => !comCiclo.has(identificador(item.ano, item.mes)))
+      .sort((a, b) => b.ano - a.ano || b.mes - a.mes);
+  }, [normativas, competencias]);
+
+  async function abrir(item: CompetenciaNormativa) {
+    const id = identificador(item.ano, item.mes);
+    setAbrindoId(id);
+    setErroAbertura('');
+    try {
+      await abrirCiclo(item.ano, item.mes);
+    } catch (e) {
+      const mensagem =
+        e instanceof ErroApi
+          ? Object.values(e.campos).flat().join(' ')
+          : 'Não foi possível abrir o ciclo.';
+      setErroAbertura(mensagem || 'Não foi possível abrir o ciclo.');
+    } finally {
+      setAbrindoId('');
+    }
+  }
 
   const competencia = competencias.find((c) => c.id === competenciaId);
   const registrosCompetencia = useMemo(
@@ -67,8 +135,54 @@ export function Fechamento() {
       {estadoCiclos === 'erro' && (
         <div className="empty-state">Não foi possível carregar os ciclos de avaliação.</div>
       )}
-      {estadoCiclos === 'pronto' && !competencia && (
+      {estadoCiclos === 'pronto' && !competencia && semCiclo.length === 0 && (
         <div className="empty-state">Não há ciclo de avaliação para exibir. Abra um ciclo antes do fechamento.</div>
+      )}
+
+      {semCiclo.length > 0 && (
+        <div className="section">
+          <div className="section-title">
+            Competências sem ciclo
+            <span className="hint">{semCiclo.length}</span>
+          </div>
+          {erroAbertura && <p className="helper-text">{erroAbertura}</p>}
+          <div className="data-table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Competência</th>
+                  <th>Normativa</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {semCiclo.map((item) => {
+                  const id = identificador(item.ano, item.mes);
+                  return (
+                    <tr key={id}>
+                      <td>
+                        <div className="cell-strong">
+                          {MESES[item.mes]}/{item.ano}
+                        </div>
+                      </td>
+                      <td>{item.normativa_codigo}</td>
+                      <td>
+                        <button
+                          className="btn btn-primary"
+                          type="button"
+                          disabled={abrindoId === id}
+                          onClick={() => void abrir(item)}
+                        >
+                          {abrindoId === id ? 'Abrindo…' : 'Abrir ciclo'}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
       )}
 
       {competencia && (

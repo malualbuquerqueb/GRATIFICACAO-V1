@@ -220,3 +220,68 @@ class CicloApiTests(TestCase):
         operacoes = {item["operacao"] for item in resposta.data}
         self.assertIn("encerrar_ciclo", operacoes)
         self.assertIn("abrir_ciclo", operacoes)
+
+    def _competencia_de_julho(self):
+        normativa.cadastrar_competencia(
+            self.configurador,
+            {"normativa": self.normativa.id, "ano": 2026, "mes": 7},
+        )
+
+    def test_abrir_pela_api(self):
+        self._competencia_de_julho()
+        self.cliente.force_authenticate(user=self.cam)
+
+        resposta = self.cliente.post(
+            "/api/apuracao/ciclos/",
+            {"ano": 2026, "mes": 7},
+            format="json",
+        )
+
+        self.assertEqual(resposta.status_code, 201, resposta.data)
+        self.assertEqual(resposta.data["identificador"], "2026-07")
+        self.assertEqual(resposta.data["status"], "aberto")
+        self.assertEqual(resposta.data["label"], "Julho/2026")
+        self.assertTrue(ciclo_aberto(2026, 7))
+        rastro = consultar(entidade="ciclo", identificador="2026-07")
+        self.assertEqual([item.operacao for item in rastro], ["abrir_ciclo"])
+        self.assertEqual(rastro[0].usuario_identificacao, "camila")
+
+    def test_abrir_sem_permissao_responde_403(self):
+        self._competencia_de_julho()
+
+        for usuario in (self.tecnico, self.configurador):
+            with self.subTest(usuario=usuario.username):
+                self.cliente.force_authenticate(user=usuario)
+                resposta = self.cliente.post(
+                    "/api/apuracao/ciclos/",
+                    {"ano": 2026, "mes": 7},
+                    format="json",
+                )
+                self.assertEqual(resposta.status_code, 403)
+
+        self.assertFalse(ciclo_aberto(2026, 7))
+
+    def test_abrir_sem_competencia_responde_400(self):
+        self.cliente.force_authenticate(user=self.cam)
+
+        resposta = self.cliente.post(
+            "/api/apuracao/ciclos/",
+            {"ano": 2026, "mes": 1},
+            format="json",
+        )
+
+        self.assertEqual(resposta.status_code, 400)
+        self.assertIn("competência cadastrada", str(resposta.data))
+        self.assertFalse(ciclo_aberto(2026, 1))
+
+    def test_abrir_ciclo_existente_responde_400(self):
+        self.cliente.force_authenticate(user=self.cam)
+
+        resposta = self.cliente.post(
+            "/api/apuracao/ciclos/",
+            {"ano": 2026, "mes": 9},
+            format="json",
+        )
+
+        self.assertEqual(resposta.status_code, 400)
+        self.assertIn("Já existe ciclo", str(resposta.data))

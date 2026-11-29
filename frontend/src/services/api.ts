@@ -301,6 +301,12 @@ export const api = {
 
   listarCiclos: () => requisicao<ListaCiclos>('/apuracao/ciclos/'),
 
+  abrirCiclo: (ano: number, mes: number) =>
+    requisicao<CicloApuracao>('/apuracao/ciclos/', {
+      method: 'POST',
+      body: json({ ano, mes }),
+    }),
+
   encerrarCiclo: (identificador: string) =>
     requisicao<CicloApuracao>(`/apuracao/ciclos/${identificador}/encerrar/`, {
       method: 'POST',

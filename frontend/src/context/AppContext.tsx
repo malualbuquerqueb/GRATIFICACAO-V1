@@ -68,6 +68,7 @@ interface AppContextValue {
   solicitarCorrecao: (id: string, motivo: string) => void;
   devolverRegistro: (id: string, motivo: string) => void;
   fecharCompetencia: (competenciaId: string) => Promise<void>;
+  abrirCiclo: (ano: number, mes: number) => Promise<void>;
   cadastro: DadosCadastro;
   fonteCadastro: FonteCadastro;
   salvarUnidade: (dados: DadosUnidade, id?: string) => Promise<ResultadoCadastro>;
@@ -686,6 +687,15 @@ useEffect(() => {
     fecharCompetencia: async (compId) => {
       const ciclo = mapearCiclo(await api.encerrarCiclo(compId));
       setCompetencias((prev) => prev.map((item) => (item.id === compId ? ciclo : item)));
+    },
+    abrirCiclo: async (ano, mes) => {
+      const ciclo = mapearCiclo(await api.abrirCiclo(ano, mes));
+      setCompetencias((prev) =>
+        [ciclo, ...prev.filter((item) => item.id !== ciclo.id)].sort(
+          (a, b) => b.ano - a.ano || b.mes - a.mes,
+        ),
+      );
+      setCompetenciaId(ciclo.id);
     },
   };
 
