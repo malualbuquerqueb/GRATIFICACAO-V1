@@ -8,6 +8,7 @@ const CLASS_MAP: Record<string, string> = {
   Validado: 'badge-validado',
   Fechado: 'badge-fechado',
   Aberto: 'badge-enviado',
+  Encerrado: 'badge-fechado',
 };
 
 export function StatusBadge({ status }: { status: StatusIndicador | StatusCompetencia }) {

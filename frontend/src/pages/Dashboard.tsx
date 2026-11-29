@@ -66,8 +66,8 @@ export function Dashboard() {
             </dd>
           </div>
           <div>
-            <dt>Data prevista de fechamento</dt>
-            <dd>{competencia?.dataPrevistaFechamento}</dd>
+            <dt>Encerramento</dt>
+            <dd>{competencia ? competencia.encerradoEm || 'Ciclo em aberto' : '—'}</dd>
           </div>
           <div>
             <dt>Indicadores no escopo</dt>
@@ -101,7 +101,7 @@ export function Dashboard() {
 
       <div className="section">
         <div className="section-title">
-          Pontuação {competencia?.status === 'Fechado' ? 'final' : 'atual/provisória'}
+          Pontuação {competencia?.status === 'Encerrado' ? 'final' : 'atual/provisória'}
         </div>
         <div className="stat-card" style={{ maxWidth: 260 }}>
           <div className="stat-label">Pontuação média do escopo</div>

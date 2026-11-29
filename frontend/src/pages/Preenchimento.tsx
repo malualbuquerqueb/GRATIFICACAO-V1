@@ -32,7 +32,7 @@ export function Preenchimento() {
     setSelecionado(null);
   }
 
-  const competenciaFechada = competencia?.status === 'Fechado';
+  const competenciaFechada = competencia?.status === 'Encerrado';
   const podeEditar = (r: RegistroIndicador) =>
     !competenciaFechada && (r.status === 'Rascunho' || r.status === 'Devolvido');
 
@@ -70,7 +70,7 @@ export function Preenchimento() {
 
       {competenciaFechada && (
         <div className="section">
-          <span className="tag-locked">🔒 Competência fechada — valores bloqueados para alterações operacionais</span>
+          <span className="tag-locked">🔒 Competência encerrada — valores bloqueados para alterações operacionais</span>
         </div>
       )}
 

@@ -8,18 +8,18 @@ import type {
   Unidade,
   Usuario,
   StatusCadastro,
+  Competencia,
 } from '../types';
 import {
   PERFIS,
   USUARIOS,
   DISTRITOS,
   UNIDADES,
-  COMPETENCIAS,
-  COMPETENCIA_ATUAL_ID,
   REGISTROS_INICIAIS,
   AUDITORIA_INICIAL,
 } from '../data/mockData';
 import { api, ErroApi } from '../services/api';
+import type { CicloApuracao } from '../services/api';
 import type { DadosUnidade, DadosUsuario, ErrosCampos, UsuarioAutenticado } from '../services/api';
 import { normalizarVinculo, proximoId, validarUnidade, validarUsuario } from '../utils/cadastro';
 
@@ -33,6 +33,7 @@ export interface DadosCadastro {
 /** 'api' = dados do backend; 'mock' = backend desligado, usando o mockData nesta sessão. */
 export type FonteCadastro = 'carregando' | 'api' | 'mock';
 export type EstadoAuditoria = | 'carregando' | 'sucesso' | 'sem_permissao' | 'erro';
+export type EstadoCiclos = 'carregando' | 'pronto' | 'erro';
 
 export type ResultadoCadastro = { ok: true } | { ok: false; erros: ErrosCampos };
 
@@ -50,7 +51,8 @@ interface AppContextValue {
   usuarioAtual: string;
   usuarioLogado: UsuarioAutenticado | null;
   competenciaId: string;
-  competencias: typeof COMPETENCIAS;
+  competencias: Competencia[];
+  estadoCiclos: EstadoCiclos;
   registros: RegistroIndicador[];
   auditoria: AuditoriaEntrada[];
   estadoAuditoria: EstadoAuditoria;
@@ -65,7 +67,7 @@ interface AppContextValue {
   validarRegistro: (id: string) => void;
   solicitarCorrecao: (id: string, motivo: string) => void;
   devolverRegistro: (id: string, motivo: string) => void;
-  fecharCompetencia: (competenciaId: string) => void;
+  fecharCompetencia: (competenciaId: string) => Promise<void>;
   cadastro: DadosCadastro;
   fonteCadastro: FonteCadastro;
   salvarUnidade: (dados: DadosUnidade, id?: string) => Promise<ResultadoCadastro>;
@@ -80,6 +82,28 @@ const AppContext = createContext<AppContextValue | undefined>(undefined);
 //   const usuario = usuarios.find((u) => u.perfilId === perfil && u.status === 'Ativo');
 //   return usuario?.nome ?? 'Usuário';
 // }
+
+function formatarInstante(iso: string | null): string {
+  if (!iso) return '';
+  const data = new Date(iso);
+  if (Number.isNaN(data.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(data.getDate())}/${pad(data.getMonth() + 1)}/${data.getFullYear()} ${pad(data.getHours())}:${pad(
+    data.getMinutes(),
+  )}`;
+}
+
+function mapearCiclo(ciclo: CicloApuracao): Competencia {
+  return {
+    id: ciclo.identificador,
+    ano: ciclo.ano,
+    mes: ciclo.mes,
+    label: ciclo.label,
+    status: ciclo.status === 'encerrado' ? 'Encerrado' : 'Aberto',
+    abertoEm: formatarInstante(ciclo.aberto_em),
+    encerradoEm: formatarInstante(ciclo.encerrado_em),
+  };
+}
 
 function agora(): string {
   const d = new Date();
@@ -124,10 +148,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const perfilAtual: PerfilId = usuarioLogado
     ? perfilDoUsuario(usuarioLogado)
     : 'gestor';
-  const [competenciaId, setCompetenciaId] = useState(COMPETENCIA_ATUAL_ID);
+  const [competenciaId, setCompetenciaId] = useState('');
   const [registros, setRegistros] = useState<RegistroIndicador[]>(REGISTROS_INICIAIS);
   const [, setAuditoria] = useState<AuditoriaEntrada[]>(AUDITORIA_INICIAL);
-  const [competencias, setCompetencias] = useState(COMPETENCIAS);
+  const [competencias, setCompetencias] = useState<Competencia[]>([]);
+  const [estadoCiclos, setEstadoCiclos] = useState<EstadoCiclos>('carregando');
   const [cadastro, setCadastro] = useState<DadosCadastro>(CADASTRO_MOCK);
   const [fonteCadastro, setFonteCadastro] = useState<FonteCadastro>('carregando');
   const [auditoriaApi, setAuditoriaApi] = useState<AuditoriaEntrada[]>([]);
@@ -250,6 +275,40 @@ useEffect(() => {
     ativo = false;
   };
 }, [autenticado, usuarioLogado?.id]);
+
+  useEffect(() => {
+    if (!autenticado) {
+      setCompetencias([]);
+      setEstadoCiclos('carregando');
+      return;
+    }
+
+    let ativo = true;
+    setEstadoCiclos('carregando');
+
+    api
+      .listarCiclos()
+      .then((resposta) => {
+        if (!ativo) return;
+        const lista = resposta.ciclos.map(mapearCiclo);
+        setCompetencias(lista);
+        setCompetenciaId((atual) => {
+          if (atual && lista.some((ciclo) => ciclo.id === atual)) return atual;
+          const aberto = lista.find((ciclo) => ciclo.status === 'Aberto');
+          return (aberto ?? lista[0])?.id ?? '';
+        });
+        setEstadoCiclos('pronto');
+      })
+      .catch(() => {
+        if (!ativo) return;
+        setCompetencias([]);
+        setEstadoCiclos('erro');
+      });
+
+    return () => {
+      ativo = false;
+    };
+  }, [autenticado, usuarioLogado?.id]);
 
   const nomePerfilAtual = PERFIS.find((p) => p.id === perfilAtual)?.nome ?? '';
 
@@ -480,6 +539,7 @@ useEffect(() => {
     usuarioAtual,
     competenciaId,
     competencias,
+    estadoCiclos,
     registros,
     // Registros do backend (cadastro) primeiro, depois os desta sessão (indicadores etc.).
     auditoria: auditoriaApi,estadoAuditoria, // <--tela exibirá exclusivamente os registros retornados pelo backend  | [...auditoriaApi, ...auditoria],
@@ -623,19 +683,9 @@ useEffect(() => {
         });
       }
     },
-    fecharCompetencia: (compId) => {
-      setCompetencias((prev) =>
-        prev.map((c) => (c.id === compId ? { ...c, status: 'Fechado' } : c)),
-      );
-      registrarAuditoria({
-        usuario: usuarioAtual,
-        operacao: 'Competência fechada',
-        registroAfetado: `Competência ${compId}`,
-        valorAnterior: 'Em revisão',
-        novoValor: 'Fechado',
-        perfil: PERFIS.find((p) => p.id === perfilAtual)?.nome ?? '',
-        localizacao: 'Município',
-      });
+    fecharCompetencia: async (compId) => {
+      const ciclo = mapearCiclo(await api.encerrarCiclo(compId));
+      setCompetencias((prev) => prev.map((item) => (item.id === compId ? ciclo : item)));
     },
   };
 

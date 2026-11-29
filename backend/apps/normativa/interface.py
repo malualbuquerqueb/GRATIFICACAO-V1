@@ -44,6 +44,24 @@ class CompetenciaNaoCadastrada(LookupError):
         super().__init__(f"Não há competência cadastrada para {mes:02d}/{ano}.")
 
 
+def competencia_cadastrada(ano, mes):
+    """Diz se a normativa tem competência neste mês.
+
+    A apuração consulta isto ao abrir o ciclo. Não cria a competência.
+    Ano ou mês que não sejam números contam como ausência.
+    """
+    try:
+        ano_i = int(ano)
+        mes_i = int(mes)
+    except (TypeError, ValueError):
+        return False
+    try:
+        _competencia(ano_i, mes_i)
+    except CompetenciaNaoCadastrada:
+        return False
+    return True
+
+
 @dataclass(frozen=True)
 class RegraParaApuracao:
     normativa_codigo: str
