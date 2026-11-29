@@ -13,7 +13,7 @@ const ITENS: NavItem[] = [
   { to: '/dashboard', label: 'Dashboard' },
   { to: '/indicadores', label: 'Indicadores' },
   { to: '/preenchimento', label: 'Preenchimento', perfis: ['gestor'] },
-  { to: '/validacao', label: 'Validação', perfis: ['coordenador', 'seab'] },
+  { to: '/validacao', label: 'Validação', perfis: ['seab'] },
   { to: '/fechamento', label: 'Fechamento', perfis: ['seab'] },
   { to: '/configuracao-indicadores', label: 'Configuração de Indicadores', perfis: ['configurador'] },
   { to: '/usuarios-permissoes', label: 'Usuários e Permissões', perfis: ['configurador', 'seab'] },

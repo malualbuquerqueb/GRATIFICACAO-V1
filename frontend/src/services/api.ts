@@ -2,7 +2,15 @@
 // O Vite encaminha /api para http://127.0.0.1:8000 (ver vite.config.ts).
 // Enquanto não há login real, o perfil escolhido no Header vai no cabeçalho X-Perfil.
 
-import type { AuditoriaEntrada, Distrito, PerfilId, StatusCadastro, Unidade, Usuario } from '../types';
+import type {
+  AuditoriaEntrada,
+  Distrito,
+  PerfilId,
+  RegistroIndicador,
+  StatusCadastro,
+  Unidade,
+  Usuario,
+} from '../types';
 import type {
   Normativa,
   CompetenciaNormativa,
@@ -311,6 +319,37 @@ export const api = {
     requisicao<CicloApuracao>(`/apuracao/ciclos/${identificador}/encerrar/`, {
       method: 'POST',
     }),
+
+  listarRegistros: (filtro: { ano: number; mes: number; status?: string; avaliado?: string }) => {
+    const params = new URLSearchParams({
+      ano: String(filtro.ano),
+      mes: String(filtro.mes),
+    });
+    if (filtro.status) params.set('status', filtro.status);
+    if (filtro.avaliado) params.set('avaliado', filtro.avaliado);
+    return requisicao<RegistroIndicador[]>(`/coleta/registros/?${params}`);
+  },
+
+  salvarRegistro: (id: string, dados: { valor: number; observacoes?: string }) =>
+    requisicao<RegistroIndicador>(`/coleta/registros/${id}/`, {
+      method: 'PATCH',
+      body: json(dados),
+    }),
+
+  enviarRegistros: (dados: { ano: number; mes: number; ids?: string[]; avaliado?: string }) =>
+    requisicao<RegistroIndicador[]>('/coleta/registros/enviar/', {
+      method: 'POST',
+      body: json(dados),
+    }),
+
+  listarIndicadoresParaColeta: (filtro: { ano: number; mes: number; tipoUnidade?: string }) => {
+    const params = new URLSearchParams({
+      ano: String(filtro.ano),
+      mes: String(filtro.mes),
+    });
+    if (filtro.tipoUnidade) params.set('tipo_unidade', filtro.tipoUnidade);
+    return requisicao<IndicadorParaColeta[]>(`/normativa/coleta/indicadores/?${params}`);
+  },
 };
 
 export interface CicloApuracao {
@@ -326,4 +365,15 @@ export interface CicloApuracao {
 export interface ListaCiclos {
   progresso: { aberto: number; encerrado: number };
   ciclos: CicloApuracao[];
+}
+
+export interface IndicadorParaColeta {
+  codigo: string;
+  nome: string;
+  formula: string;
+  unidade_medida: string;
+  meta: string | null;
+  forma_calculo: string;
+  pai_codigo: string;
+  nivel: string;
 }

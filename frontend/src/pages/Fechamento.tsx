@@ -86,8 +86,8 @@ export function Fechamento() {
   );
 
   const preenchidos = registrosCompetencia.filter((r) => r.valorInformado !== null).length;
-  const pendentes = registrosCompetencia.filter((r) => r.status === 'Rascunho' || r.status === 'Devolvido');
-  const validados = registrosCompetencia.filter((r) => r.status === 'Validado' || r.status === 'Fechado');
+  const pendentes = registrosCompetencia.filter((r) => r.status === 'Rascunho' || r.valorInformado === null);
+  const enviados = registrosCompetencia.filter((r) => r.status === 'Enviado');
 
   const indexAtual = competencia ? ETAPAS.indexOf(competencia.status) : 0;
   const jaEncerrado = competencia?.status === 'Encerrado';
@@ -215,8 +215,8 @@ export function Fechamento() {
               <div className="stat-value">{pendentes.length}</div>
             </div>
             <div className="stat-card">
-              <div className="stat-label">Validados</div>
-              <div className="stat-value">{validados.length}</div>
+              <div className="stat-label">Enviados</div>
+              <div className="stat-value">{enviados.length}</div>
             </div>
             <div className="stat-card">
               <div className="stat-label">{jaEncerrado ? 'Encerrado em' : 'Aberto em'}</div>
@@ -247,7 +247,7 @@ export function Fechamento() {
                   <thead>
                     <tr>
                       <th>Indicador</th>
-                      <th>Responsável</th>
+                      <th>Avaliado</th>
                       <th>Status</th>
                     </tr>
                   </thead>
@@ -258,7 +258,7 @@ export function Fechamento() {
                           <div className="cell-strong">{r.indicadorNome}</div>
                           <div className="cell-muted">{r.indicadorCodigo}</div>
                         </td>
-                        <td>{r.responsavel}</td>
+                        <td>{r.avaliadoNome || r.responsavel || '—'}</td>
                         <td>
                           <StatusBadge status={r.status} />
                         </td>
@@ -282,16 +282,18 @@ export function Fechamento() {
               </button>
             </div>
             <div className="modal-body">
-              <p className="helper-text">
-                Ao fechar a competência <strong>{competencia.label}</strong>, os valores utilizados no cálculo da
-                pontuação serão bloqueados para alterações operacionais.
-                {pendentes.length > 0 && (
-                  <>
-                    {' '}
-                    Ainda existem <strong>{pendentes.length}</strong> indicador(es) pendentes neste município.
-                  </>
-                )}
-              </p>
+              {pendentes.length > 0 ? (
+                <p className="helper-text">
+                  Há <strong>{pendentes.length}</strong> lançamento(s) em rascunho ou sem valor. Eles ficam de fora
+                  do cálculo. O ciclo pode ser encerrado assim mesmo e não reabre. Confirme para encerrar a
+                  competência <strong>{competencia.label}</strong>.
+                </p>
+              ) : (
+                <p className="helper-text">
+                  Ao fechar a competência <strong>{competencia.label}</strong>, os lançamentos ficam bloqueados e o
+                  ciclo não reabre.
+                </p>
+              )}
               {erro && <p className="helper-text">{erro}</p>}
             </div>
             <div className="modal-footer">
