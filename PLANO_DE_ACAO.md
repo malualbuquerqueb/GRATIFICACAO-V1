@@ -13,10 +13,10 @@
 
 1. A `integracao/login-normativa` tem 4 dos 9 módulos com código real: acesso, cadastro e auditoria estão prontos, e normativa está em andamento. Coleta, apuração, recurso, publicação e pagamento são stubs vazios.
 2. Fora login, cadastro, auditoria e normativa, o front usa mock: Preenchimento, Validação, Fechamento e Dashboard rodam sobre o `AppContext`, inclusive o cálculo de pontos.
-3. A branch não tem os artefatos de nuvem: Dockerfile, health, OTel e buildspecs estão em `origin/deploy/aws`, que já roda no ECS. A convergência é pequena (11 arquivos, +279/-14). O único conflito esperado é em `backend/sggd/urls.py`.
+3. Na análise, `integracao/login-normativa` não tinha os artefatos de nuvem: Dockerfile, health, OTel e buildspecs estavam em `origin/deploy/aws`, que já roda no ECS. A convergência era pequena (11 arquivos, +279/-14), com conflito só em `backend/sggd/urls.py`, e já está feita em `develop`.
 4. O `lint-imports` **quebra** hoje nesta branch, por dois imports feitos em testes, e o `django-ratelimit` falta no `requirements.txt`. A branch de deploy resolve os dois. A pipeline também não descobre `testes_login.py`.
 5. Higiene: há 884 arquivos de `node_modules/` versionados na raiz e não existe `.gitignore` na raiz. Nenhum segredo real está versionado.
-6. P0 imediato: convergir em `release/convergencia`, deixar a pipeline verde, levar para `deploy/aws` e depois para `main`, e trocar a origem da CodePipeline para `main`.
+6. P0 imediato: a convergência já foi feita em `develop` (merge de `origin/deploy/aws`). Falta deixar a pipeline verde, levar para `deploy/aws` e depois para `main`, e trocar a origem da CodePipeline para `main`.
 7. Em paralelo, P0 funcional: ciclo, coleta e apuração, nessa ordem. Recurso, publicação e pagamento são P1, e o pagamento depende do formato da integração com a folha.
 8. Há cerca de 25 regras de negócio que o código não responde, listadas na seção 6. Elas precisam de decisão do grupo antes da implementação de coleta, apuração, recurso e pagamento.
 
@@ -35,7 +35,7 @@
 | 7 | Auditoria das operações sensíveis | **Concluído** (escopo atual) | `backend/apps/auditoria/models.py` (`RegistroAuditoria`), `/api/auditoria/` exigindo `consultar_auditoria` (`auditoria/views.py` L53-54), escopo por unidade e distrito (L60-69). É chamada por `cadastro.services` e `normativa.services` via `auditoria.interface.registrar`. Tela `Auditoria.tsx` via API. | Cada módulo novo precisa chamar `registrar`. Os FKs por string para `cadastro.Unidade` e `Distrito` (`auditoria/models.py` L41-55) contornam a regra de comunicar só por interface. |
 | 8 | Recurso (análise de recursos) | **Não iniciado** | `backend/apps/recurso/` é stub. As permissões `apresentar_recurso` e `julgar_recurso` existem sem código. | Não há tela nem mock. |
 | 9 | Pagamento (envio para a folha) | **Não iniciado** | `backend/apps/pagamento/` é stub. A permissão `enviar_resultado_folha` existe sem código. | O formato da integração ainda está a confirmar. |
-| 10 | Deploy, pipeline e observabilidade | **Não verificável nesta branch** (existe em `origin/deploy/aws`) | Dockerfile, `health.py`, `observability.py`, `buildspec-backend.yml` e `buildspec-frontend.yml` estão só na branch de deploy. | É um item de **convergência**, não um item "não iniciado". Ver a seção 4. |
+| 10 | Deploy, pipeline e observabilidade | **Convergido** (em `develop`) | Dockerfile, `health.py`, `observability.py`, `buildspec-backend.yml` e `buildspec-frontend.yml` entraram no merge de `origin/deploy/aws`. | A convergência está **feita**. Pipeline e deploy no ECS continuam na seção 4. |
 
 **Perfis existentes.** O backend tem os grupos Django `Técnico`, `Configurador`, `CAM/SECOGE` e `Avaliado`, criados na migration `acesso/0002`. O front tem `gestor`, `coordenador`, `seab` e `configurador`, definidos em `frontend/src/data/mockData.ts`.
 
@@ -117,7 +117,11 @@
 
 ## 4. Plano de convergência com o deploy
 
+**Status: feita.** A base é `develop`. O merge de `origin/deploy/aws` já está nela, com as rotas `api/normativa/`, `health/` e `observability-check/` em `backend/sggd/urls.py`. Pipeline, PR para `deploy/aws`, `main` e a troca da CodePipeline seguem pendentes.
+
 ### 4.1 Diferenças (`git diff integracao/login-normativa...origin/deploy/aws --stat`)
+
+Registro da comparação que entrou na convergência. O resultado já está em `develop`.
 
 Merge-base: `ec208d0`. São 5 commits exclusivos do deploy (`c681b70`, `a14381e`, `46e32bb`, `3362480`, `7987a7b`), totalizando **11 arquivos, +279/-14**. Do lado da integração, desde o merge-base, são 35 arquivos, +5642/-118. A `main` está em `c643fd3` e tem só o esqueleto do projeto.
 
@@ -148,7 +152,9 @@ Merge-base: `ec208d0`. São 5 commits exclusivos do deploy (`c681b70`, `a14381e`
 | `frontend/vite.config.ts` | Não. | — |
 | Migrations | Não há divergência: o deploy não criou nenhuma. | Ao subir, o `CMD` aplica `normativa/0001` e `auditoria/0003` (RenameField e AddField). Com **1 task no ECS** não há concorrência no `migrate`. Fazer snapshot do RDS antes. |
 
-**Risco de compatibilidade:** o deploy sobe o DRF de 3.16 para 3.18.2. O código da normativa foi escrito com o 3.16, então a FF4 na branch convergida é obrigatória.
+O conflito de `backend/sggd/urls.py` foi resolvido no merge em `develop`.
+
+**Risco de compatibilidade:** o deploy sobe o DRF de 3.16 para 3.18.2. O código da normativa foi escrito com o 3.16, então a FF4 em `develop` é obrigatória.
 
 ### 4.4 Pendências conhecidas da infra e da pipeline
 
@@ -203,16 +209,16 @@ As linhas citadas são do `backend/sggd/settings.py` da `origin/deploy/aws`. É 
 
 ```mermaid
 flowchart LR
-  deployAws["origin/deploy/aws"] -->|"merge, resolver urls.py"| conv["release/convergencia a partir de integracao/login-normativa"]
+  deployAws["origin/deploy/aws"] -->|"merge feito, urls.py resolvido"| conv["develop"]
   conv -->|"PR + pipeline verde"| deployAws2["deploy/aws"]
   deployAws2 -->|"PR"| mainBranch["main"]
   mainBranch -->|"passo final"| pipe["CodePipeline: origem passa a ser main"]
 ```
 
-1. Criar `release/convergencia` a partir de `integracao/login-normativa`.
-2. Fazer merge de `origin/deploy/aws` nela e resolver o conflito do `backend/sggd/urls.py`.
+1. **Feito.** A base é `develop`.
+2. **Feito.** Merge de `origin/deploy/aws` em `develop`, com o conflito de `backend/sggd/urls.py` resolvido.
 3. Aplicar os ajustes mínimos da tarefa A2: `.gitignore` na raiz, remoção do `node_modules` da raiz e `.env.example`.
-4. Abrir PR de `release/convergencia` para `deploy/aws`. A pipeline atual dispara em `deploy/aws` e faz o deploy no ECS.
+4. Abrir PR de `develop` para `deploy/aws`. A pipeline atual dispara em `deploy/aws` e faz o deploy no ECS.
 5. Com a pipeline verde e o deploy validado, abrir PR de `deploy/aws` para `main`.
 6. **Passo final (Maria Julia):** na CodePipeline, trocar o `BranchName` da ação **Source** de `deploy/aws` para `main` e ajustar o **filtro de branches do trigger** (`push > branches > includes`) para `main`. Validar com um commit vazio via PR. Proteger a `main`, exigindo PR, e passar a abrir as branches de feature a partir da `main`.
 
@@ -240,11 +246,11 @@ Legenda: **P0** bloqueia a entrega; **P1** importante; **P2** desejável. Esfor�
 
 | ID | Tarefa | Prio | Esforço | Depende de | Critério de aceite | Responsável |
 |----|--------|------|---------|------------|--------------------|-------------|
-| A1 | Criar `release/convergencia` e fazer merge de `origin/deploy/aws`, resolvendo `urls.py` | P0 | P | — | Branch com as rotas `api/normativa/`, `health/` e `observability-check/`; `manage.py check` sem erros | Maria Julia |
+| A1 | **Feita.** Merge de `origin/deploy/aws` em `develop`, com `urls.py` resolvido | P0 | P | — | `develop` tem as rotas `api/normativa/`, `health/` e `observability-check/` | Maria Julia |
 | A2 | Remover `node_modules/` da raiz do índice (`git rm -r --cached node_modules`), criar `.gitignore` na raiz e atualizar `backend/.env.example` (com `SGGD_PERFIL_SIMULADO=0` e as variáveis do deploy) | P0 | P | A1 | `git ls-files node_modules` vazio; `.env.example` documenta todas as variáveis lidas no `settings.py` | Maria Julia |
 | A3 | Renomear `backend/apps/acesso/testes_login.py` para `test_login.py` | P0 | P | A1 | O log da FF4 mostra os 6 testes de login rodando | Matheus |
 | A4 | Adicionar `SGGD_PERFIL_SIMULADO=0` na task definition `sggd-backend` e confirmar que `DJANGO_SECURE_SSL_REDIRECT` continua ausente ou `0` | P0 | P | — | Nova revisão da task definition ativa no serviço | Maria Julia |
-| A5 | Pipeline verde na branch convergida (FF1 a FF6) | P0 | M | A1-A3 | Todos os estágios do CodeBuild verdes; contagem real de testes registrada | Maria Julia (pipeline), Matheus (testes que falharem) |
+| A5 | Pipeline verde em `develop` (FF1 a FF6) | P0 | M | A1-A3 | Todos os estágios do CodeBuild verdes; contagem real de testes registrada | Maria Julia (pipeline), Matheus (testes que falharem) |
 | A6 | Merge em `deploy/aws`, deploy no ECS e checklist da seção 4.7 | P0 | M | A4, A5 | Todos os itens do checklist marcados, incluindo traces no Grafana | Maria Julia |
 | A7 | Merge de `deploy/aws` em `main` e troca da origem da CodePipeline (`BranchName` e filtro do trigger) para `main`, mais proteção da `main` | P0 | P | A6 | Um push via PR na `main` dispara a pipeline; um push em `deploy/aws` não dispara | Maria Julia |
 | A8 | Restringir a exceção do import-linter às duas conhecidas (ou refatorar os testes) e ligar `unmatched_ignore_imports_alerting = error` | P1 | P | A1 | `lint-imports` verde sem `apps.*.tests -> apps.**` | Matheus (refatoração dos testes), Maria Julia (`.importlinter`) |
