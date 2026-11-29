@@ -17,7 +17,7 @@ export type StatusIndicador =
   | 'Validado'
   | 'Fechado';
 
-export type StatusCompetencia = 'Aberto' | 'Em revisão' | 'Fechado';
+export type StatusCompetencia = 'Aberto' | 'Encerrado';
 
 export interface Distrito {
   id: string;
@@ -51,7 +51,10 @@ export interface Competencia {
   id: string; // ex: '2026-09'
   label: string; // ex: 'Setembro/2026'
   status: StatusCompetencia;
-  dataPrevistaFechamento: string;
+  ano: number;
+  mes: number;
+  abertoEm: string;
+  encerradoEm: string;
 }
 
 export interface HistoricoEntrada {

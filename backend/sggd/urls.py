@@ -11,6 +11,7 @@ urlpatterns = [
     path("api/", include("apps.cadastro.urls")),
     path("api/", include("apps.auditoria.urls")),
     path("api/normativa/", include("apps.normativa.urls")),
+    path("api/apuracao/", include("apps.apuracao.urls")),
     path("health/", health, name="health"),
     path("observability-check/", observability_check,name="observability-check",),
 ]

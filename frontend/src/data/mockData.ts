@@ -3,7 +3,6 @@ import type {
   Distrito,
   Unidade,
   Usuario,
-  Competencia,
   Vigencia,
   IndicadorCatalogo,
   RegistroIndicador,
@@ -125,12 +124,6 @@ export const USUARIOS: Usuario[] = [
     distritoId: 'd3',
     status: 'Inativo',
   },
-];
-
-export const COMPETENCIAS: Competencia[] = [
-  { id: '2026-07', label: 'Julho/2026', status: 'Fechado', dataPrevistaFechamento: '05/08/2026' },
-  { id: '2026-08', label: 'Agosto/2026', status: 'Fechado', dataPrevistaFechamento: '05/09/2026' },
-  { id: '2026-09', label: 'Setembro/2026', status: 'Em revisão', dataPrevistaFechamento: '05/10/2026' },
 ];
 
 export const COMPETENCIA_ATUAL_ID = '2026-09';

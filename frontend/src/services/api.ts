@@ -298,4 +298,32 @@ export const api = {
       },
     );
   },
+
+  listarCiclos: () => requisicao<ListaCiclos>('/apuracao/ciclos/'),
+
+  abrirCiclo: (ano: number, mes: number) =>
+    requisicao<CicloApuracao>('/apuracao/ciclos/', {
+      method: 'POST',
+      body: json({ ano, mes }),
+    }),
+
+  encerrarCiclo: (identificador: string) =>
+    requisicao<CicloApuracao>(`/apuracao/ciclos/${identificador}/encerrar/`, {
+      method: 'POST',
+    }),
 };
+
+export interface CicloApuracao {
+  identificador: string;
+  ano: number;
+  mes: number;
+  label: string;
+  status: 'aberto' | 'encerrado';
+  aberto_em: string;
+  encerrado_em: string | null;
+}
+
+export interface ListaCiclos {
+  progresso: { aberto: number; encerrado: number };
+  ciclos: CicloApuracao[];
+}
