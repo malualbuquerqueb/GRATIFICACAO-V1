@@ -93,13 +93,15 @@ export interface RegistroIndicador {
   indicadorCodigo: string;
   indicadorNome: string;
   subindicador?: string;
+  avaliadoId?: string;
+  avaliadoNome?: string;
   unidadeId: string;
   distritoId: string;
   competenciaId: string;
-  meta: number;
+  meta: number | null;
   valorInformado: number | null;
   valorValidado: number | null;
-  peso: number;
+  peso: number | null;
   pontos: number | null;
   pontuacaoFinal: number | null;
   status: StatusIndicador;

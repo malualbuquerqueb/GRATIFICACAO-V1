@@ -3,7 +3,6 @@ import type {
   PerfilId,
   RegistroIndicador,
   AuditoriaEntrada,
-  HistoricoEntrada,
   Distrito,
   Unidade,
   Usuario,
@@ -15,7 +14,6 @@ import {
   USUARIOS,
   DISTRITOS,
   UNIDADES,
-  REGISTROS_INICIAIS,
   AUDITORIA_INICIAL,
 } from '../data/mockData';
 import { api, ErroApi } from '../services/api';
@@ -62,11 +60,13 @@ interface AppContextValue {
   entrar: (username: string, password: string) => Promise<void>;
   sair: () => Promise<void>;
   definirCompetencia: (id: string) => void;
-  salvarRascunho: (id: string, valor: number, observacoes?: string) => void;
-  enviarParaRevisao: (id: string) => void;
-  validarRegistro: (id: string) => void;
-  solicitarCorrecao: (id: string, motivo: string) => void;
-  devolverRegistro: (id: string, motivo: string) => void;
+  salvarRascunho: (id: string, valor: number, observacoes?: string) => Promise<RegistroIndicador>;
+  enviarRegistros: (dados: {
+    ano: number;
+    mes: number;
+    ids?: string[];
+    avaliado?: string;
+  }) => Promise<RegistroIndicador[]>;
   fecharCompetencia: (competenciaId: string) => Promise<void>;
   abrirCiclo: (ano: number, mes: number) => Promise<void>;
   cadastro: DadosCadastro;
@@ -122,17 +122,17 @@ function perfilDoUsuario(usuario: UsuarioAutenticado): PerfilId {
     return 'configurador';
   }
 
+  // Técnico lança e vê Preenchimento. Se também for Avaliado, o lançamento prevalece.
+  if (grupos.includes('Técnico')) {
+    return 'gestor';
+  }
+
   if (grupos.includes('CAM/SECOGE')) {
     return 'seab';
   }
 
-  if (grupos.includes('Avaliado')) {
-    // O grupo Avaliado não distingue gestor de coordenador.
-    // Essa diferenciação deverá vir do vínculo territorial.
-    return 'gestor';
-  }
-
-  return 'gestor';
+  // Gestor e coordenador são avaliados: consultam e recorrem, sem Preenchimento nem Validação.
+  return 'coordenador';
 }
 
 
@@ -150,7 +150,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     ? perfilDoUsuario(usuarioLogado)
     : 'gestor';
   const [competenciaId, setCompetenciaId] = useState('');
-  const [registros, setRegistros] = useState<RegistroIndicador[]>(REGISTROS_INICIAIS);
+  const [registros, setRegistros] = useState<RegistroIndicador[]>([]);
   const [, setAuditoria] = useState<AuditoriaEntrada[]>(AUDITORIA_INICIAL);
   const [competencias, setCompetencias] = useState<Competencia[]>([]);
   const [estadoCiclos, setEstadoCiclos] = useState<EstadoCiclos>('carregando');
@@ -310,6 +310,34 @@ useEffect(() => {
       ativo = false;
     };
   }, [autenticado, usuarioLogado?.id]);
+
+  useEffect(() => {
+    if (!autenticado || !competenciaId) {
+      setRegistros([]);
+      return;
+    }
+    const [anoTexto, mesTexto] = competenciaId.split('-');
+    const ano = Number(anoTexto);
+    const mes = Number(mesTexto);
+    if (!ano || !mes) {
+      setRegistros([]);
+      return;
+    }
+
+    let ativo = true;
+    api
+      .listarRegistros({ ano, mes })
+      .then((lista) => {
+        if (ativo) setRegistros(lista);
+      })
+      .catch(() => {
+        if (ativo) setRegistros([]);
+      });
+
+    return () => {
+      ativo = false;
+    };
+  }, [autenticado, usuarioLogado?.id, competenciaId]);
 
   const nomePerfilAtual = PERFIS.find((p) => p.id === perfilAtual)?.nome ?? '';
 
@@ -506,17 +534,29 @@ useEffect(() => {
     ]);
   }
 
-  function atualizarRegistro(
-    id: string,
-    updater: (r: RegistroIndicador) => RegistroIndicador,
-  ) {
-    setRegistros((prev) => prev.map((r) => (r.id === id ? updater(r) : r)));
+  function guardarRegistro(atualizado: RegistroIndicador) {
+    setRegistros((prev) =>
+      prev.some((item) => item.id === atualizado.id)
+        ? prev.map((item) => (item.id === atualizado.id ? atualizado : item))
+        : [...prev, atualizado],
+    );
+    return atualizado;
   }
 
-  function addHistorico(r: RegistroIndicador, entrada: Omit<HistoricoEntrada, 'id'>): HistoricoEntrada[] {
-    return [{ ...entrada, id: `h-${r.id}-${r.historico.length + 1}` }, ...r.historico];
+  async function salvarRascunho(id: string, valor: number, observacoes?: string) {
+    return guardarRegistro(await api.salvarRegistro(id, { valor, observacoes }));
   }
 
+  async function enviarRegistros(dados: { ano: number; mes: number; ids?: string[]; avaliado?: string }) {
+    const enviados = await api.enviarRegistros(dados);
+    setRegistros((prev) => {
+      const porId = new Map(enviados.map((item) => [item.id, item]));
+      const idsAtuais = new Set(prev.map((item) => item.id));
+      const atualizados = prev.map((item) => porId.get(item.id) ?? item);
+      return [...atualizados, ...enviados.filter((item) => !idsAtuais.has(item.id))];
+    });
+    return enviados;
+  }
 
   async function entrar(username: string, password: string): Promise<void> {
     const resposta = await api.login(username, password);
@@ -559,131 +599,8 @@ useEffect(() => {
     // sair: () => setAutenticado(false),
     // definirPerfil: (perfil) => setPerfilAtual(perfil),
     definirCompetencia: (id) => setCompetenciaId(id),
-    salvarRascunho: (id, valor, observacoes) => {
-      atualizarRegistro(id, (r) => ({
-        ...r,
-        valorInformado: valor,
-        observacoes,
-        status: 'Rascunho',
-        dataAlteracao: agora().split(' ')[0],
-        historico: addHistorico(r, {
-          usuario: usuarioAtual,
-          dataHora: agora(),
-          valorAnterior: r.valorInformado !== null ? `${r.valorInformado}%` : '—',
-          novoValor: `${valor}% (rascunho)`,
-          motivo: 'Rascunho salvo pelo gestor',
-        }),
-      }));
-    },
-    enviarParaRevisao: (id) => {
-      const registro = registros.find((r) => r.id === id);
-      atualizarRegistro(id, (r) => ({
-        ...r,
-        status: 'Enviado',
-        dataAlteracao: agora().split(' ')[0],
-        historico: addHistorico(r, {
-          usuario: usuarioAtual,
-          dataHora: agora(),
-          valorAnterior: 'Rascunho',
-          novoValor: 'Enviado',
-          motivo: 'Enviado para revisão do coordenador distrital',
-        }),
-      }));
-      if (registro) {
-        registrarAuditoria({
-          usuario: usuarioAtual,
-          operacao: 'Indicador enviado',
-          registroAfetado: `${registro.indicadorCodigo} · ${registro.indicadorNome}`,
-          valorAnterior: 'Rascunho',
-          novoValor: 'Enviado',
-          perfil: PERFIS.find((p) => p.id === perfilAtual)?.nome ?? '',
-          localizacao: registro.unidadeId,
-        });
-      }
-    },
-    validarRegistro: (id) => {
-      const registro = registros.find((r) => r.id === id);
-      atualizarRegistro(id, (r) => ({
-        ...r,
-        status: 'Validado',
-        valorValidado: r.valorInformado,
-        pontos: r.valorInformado !== null ? Math.round(Math.min(r.valorInformado / r.meta, 1) * r.peso * 10) / 10 : null,
-        pontuacaoFinal: r.valorInformado !== null ? Math.round(Math.min(r.valorInformado / r.meta, 1) * r.peso * 10) / 10 : null,
-        dataAlteracao: agora().split(' ')[0],
-        historico: addHistorico(r, {
-          usuario: usuarioAtual,
-          dataHora: agora(),
-          valorAnterior: r.status,
-          novoValor: 'Validado',
-          motivo: 'Validado após conferência dos dados enviados',
-        }),
-      }));
-      if (registro) {
-        registrarAuditoria({
-          usuario: usuarioAtual,
-          operacao: 'Indicador validado',
-          registroAfetado: `${registro.indicadorCodigo} · ${registro.indicadorNome}`,
-          valorAnterior: registro.status,
-          novoValor: 'Validado',
-          perfil: PERFIS.find((p) => p.id === perfilAtual)?.nome ?? '',
-          localizacao: registro.unidadeId,
-        });
-      }
-    },
-    solicitarCorrecao: (id, motivo) => {
-      const registro = registros.find((r) => r.id === id);
-      atualizarRegistro(id, (r) => ({
-        ...r,
-        status: 'Em revisão',
-        observacoes: motivo,
-        dataAlteracao: agora().split(' ')[0],
-        historico: addHistorico(r, {
-          usuario: usuarioAtual,
-          dataHora: agora(),
-          valorAnterior: r.status,
-          novoValor: 'Em revisão',
-          motivo,
-        }),
-      }));
-      if (registro) {
-        registrarAuditoria({
-          usuario: usuarioAtual,
-          operacao: 'Correção solicitada',
-          registroAfetado: `${registro.indicadorCodigo} · ${registro.indicadorNome}`,
-          valorAnterior: registro.status,
-          novoValor: 'Em revisão',
-          perfil: PERFIS.find((p) => p.id === perfilAtual)?.nome ?? '',
-          localizacao: registro.unidadeId,
-        });
-      }
-    },
-    devolverRegistro: (id, motivo) => {
-      const registro = registros.find((r) => r.id === id);
-      atualizarRegistro(id, (r) => ({
-        ...r,
-        status: 'Devolvido',
-        observacoes: motivo,
-        dataAlteracao: agora().split(' ')[0],
-        historico: addHistorico(r, {
-          usuario: usuarioAtual,
-          dataHora: agora(),
-          valorAnterior: r.status,
-          novoValor: 'Devolvido',
-          motivo,
-        }),
-      }));
-      if (registro) {
-        registrarAuditoria({
-          usuario: usuarioAtual,
-          operacao: 'Indicador devolvido',
-          registroAfetado: `${registro.indicadorCodigo} · ${registro.indicadorNome}`,
-          valorAnterior: registro.status,
-          novoValor: 'Devolvido',
-          perfil: PERFIS.find((p) => p.id === perfilAtual)?.nome ?? '',
-          localizacao: registro.unidadeId,
-        });
-      }
-    },
+    salvarRascunho,
+    enviarRegistros,
     fecharCompetencia: async (compId) => {
       const ciclo = mapearCiclo(await api.encerrarCiclo(compId));
       setCompetencias((prev) => prev.map((item) => (item.id === compId ? ciclo : item)));

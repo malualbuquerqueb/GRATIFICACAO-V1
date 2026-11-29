@@ -1,7 +1,8 @@
+import { useEffect, useState } from 'react';
 import type { RegistroIndicador } from '../types';
-import { INDICADORES_CATALOGO } from '../data/mockData';
 import { useApp } from '../context/AppContext';
 import { StatusBadge } from './StatusBadge';
+import { api } from '../services/api';
 
 interface Props {
   registro: RegistroIndicador;
@@ -12,13 +13,34 @@ export function IndicadorDetalhes({ registro, onClose }: Props) {
   const { cadastro } = useApp();
   const unidade = cadastro.unidades.find((u) => u.id === registro.unidadeId);
   const distrito = cadastro.distritos.find((d) => d.id === registro.distritoId);
-  const catalogo = INDICADORES_CATALOGO.find((i) => i.codigo === registro.indicadorCodigo);
+  const [formula, setFormula] = useState('—');
+  const [unidadeMedida, setUnidadeMedida] = useState('—');
 
-  const valorBase = registro.valorValidado ?? registro.valorInformado;
-  const atingimento =
-    valorBase !== null ? Math.min(valorBase / registro.meta, 1) : null;
-  const pontosCalculados =
-    atingimento !== null ? Math.round(atingimento * registro.peso * 10) / 10 : null;
+  useEffect(() => {
+    const [anoTexto, mesTexto] = registro.competenciaId.split('-');
+    const ano = Number(anoTexto);
+    const mes = Number(mesTexto);
+    if (!ano || !mes) return;
+
+    let ativo = true;
+    api
+      .listarIndicadoresParaColeta({ ano, mes })
+      .then((lista) => {
+        if (!ativo) return;
+        const item = lista.find((indicador) => indicador.codigo === registro.indicadorCodigo);
+        setFormula(item?.formula || '—');
+        setUnidadeMedida(item?.unidade_medida || '—');
+      })
+      .catch(() => {
+        if (!ativo) return;
+        setFormula('—');
+        setUnidadeMedida('—');
+      });
+
+    return () => {
+      ativo = false;
+    };
+  }, [registro.competenciaId, registro.indicadorCodigo]);
 
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -35,8 +57,12 @@ export function IndicadorDetalhes({ registro, onClose }: Props) {
         <div className="modal-body">
           <div className="definition-list">
             <div>
+              <dt>Avaliado</dt>
+              <dd>{registro.avaliadoNome || '—'}</dd>
+            </div>
+            <div>
               <dt>Unidade</dt>
-              <dd>{unidade?.nome}</dd>
+              <dd>{unidade?.nome || '—'}</dd>
             </div>
             <div>
               <dt>Distrito</dt>
@@ -57,42 +83,22 @@ export function IndicadorDetalhes({ registro, onClose }: Props) {
               <dd>{registro.valorInformado !== null ? `${registro.valorInformado}%` : '—'}</dd>
             </div>
             <div>
-              <dt>Valor validado</dt>
-              <dd>{registro.valorValidado !== null ? `${registro.valorValidado}%` : '—'}</dd>
-            </div>
-            <div>
               <dt>Meta</dt>
-              <dd>{registro.meta}%</dd>
+              <dd>{registro.meta != null ? `${registro.meta}%` : '—'}</dd>
             </div>
             <div>
-              <dt>Peso</dt>
-              <dd>{registro.peso}%</dd>
+              <dt>Unidade de medida</dt>
+              <dd>{unidadeMedida}</dd>
             </div>
           </div>
 
           <div className="calc-box">
-            <strong style={{ fontSize: 13 }}>Como foi calculado?</strong>
-            <div className="calc-steps">
-              <span className="step">Valor: {valorBase !== null ? `${valorBase}%` : '—'}</span>
-              <span className="arrow">→</span>
-              <span className="step">Meta: {registro.meta}%</span>
-              <span className="arrow">→</span>
-              <span className="step">
-                Atingimento: {atingimento !== null ? `${Math.round(atingimento * 100)}%` : '—'}
-              </span>
-              <span className="arrow">→</span>
-              <span className="step">Peso: {registro.peso}%</span>
-              <span className="arrow">→</span>
-              <span className="step">
-                <strong>Pontos: {pontosCalculados !== null ? pontosCalculados : '—'}</strong>
-              </span>
-            </div>
+            <strong style={{ fontSize: 13 }}>Fórmula</strong>
+            <p className="helper-text" style={{ marginTop: 8 }}>
+              {formula}
+            </p>
             <p className="helper-text" style={{ marginTop: 10 }}>
-              Fórmula: {catalogo?.formula ?? '—'}. Impacto na pontuação final da unidade:{' '}
-              {pontosCalculados !== null ? `${pontosCalculados} pontos` : 'a definir após validação'}.
-              {registro.status !== 'Validado' && registro.status !== 'Fechado'
-                ? ' Valores ainda não validados são apenas uma estimativa.'
-                : ''}
+              A pontuação é calculada na apuração.
             </p>
           </div>
 
@@ -125,6 +131,13 @@ export function IndicadorDetalhes({ registro, onClose }: Props) {
                     <td className="cell-muted">{h.motivo}</td>
                   </tr>
                 ))}
+                {registro.historico.length === 0 && (
+                  <tr>
+                    <td colSpan={5}>
+                      <div className="empty-state">Nenhuma transição registrada.</div>
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>

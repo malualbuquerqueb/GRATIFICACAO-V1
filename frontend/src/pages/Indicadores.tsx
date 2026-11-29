@@ -107,10 +107,10 @@ export function Indicadores() {
                     <div className="cell-muted">{r.indicadorCodigo}</div>
                   </td>
                   <td>{nomeUnidade(r.unidadeId)}</td>
-                  <td className="cell-num">{r.meta}%</td>
+                  <td className="cell-num">{r.meta != null ? `${r.meta}%` : '—'}</td>
                   <td className="cell-num">{r.valorInformado !== null ? `${r.valorInformado}%` : '—'}</td>
                   <td className="cell-num">{r.valorValidado !== null ? `${r.valorValidado}%` : '—'}</td>
-                  <td className="cell-num">{r.peso}%</td>
+                  <td className="cell-num">{r.peso != null ? `${r.peso}%` : '—'}</td>
                   <td className="cell-num">{r.pontos !== null ? r.pontos : '—'}</td>
                   <td className="cell-num">{r.pontuacaoFinal !== null ? r.pontuacaoFinal : '—'}</td>
                   <td className="cell-muted">{competencia?.label}</td>
