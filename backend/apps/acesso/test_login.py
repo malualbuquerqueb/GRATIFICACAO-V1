@@ -1,4 +1,5 @@
 import json
+from unittest.mock import patch
 
 from django.core.cache import cache
 from django.test import TestCase, Client
@@ -182,7 +183,10 @@ class RateLimitLoginAtrasDoProxyTests(TestCase):
             HTTP_X_FORWARDED_FOR=f"{ip_usuario}, {self.IP_CLOUDFRONT}",
         )
 
-    def test_bloqueia_apos_5_tentativas_do_mesmo_ip_e_usuario(self):
+    @patch("django_ratelimit.core._get_window", return_value=0)
+    def test_bloqueia_apos_5_tentativas_do_mesmo_ip_e_usuario(
+        self, _mock_get_window
+    ):
         for _ in range(5):
             self.assertEqual(self._login("ana", "198.51.100.1").status_code, 401)
         self.assertEqual(self._login("ana", "198.51.100.1").status_code, 429)
@@ -197,7 +201,8 @@ class RateLimitLoginAtrasDoProxyTests(TestCase):
             self._login("ana", "198.51.100.1")
         self.assertEqual(self._login("bruno", "198.51.100.1").status_code, 401)
 
-    def test_ip_forjado_pelo_cliente_e_ignorado(self):
+    @patch("django_ratelimit.core._get_window", return_value=0)
+    def test_ip_forjado_pelo_cliente_e_ignorado(self, _mock_get_window):
         # O cliente tenta "trocar de IP" mandando X-Forwarded-For próprio;
         # o IP real (penúltimo) continua o mesmo, então segue bloqueado.
         for _ in range(5):

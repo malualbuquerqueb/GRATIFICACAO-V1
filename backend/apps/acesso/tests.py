@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser, Group, Permission
 from django.core.exceptions import ImproperlyConfigured
@@ -282,7 +284,8 @@ class RateLimitingLoginTest(TestCase):
             )
             self.assertEqual(resposta.status_code, 401)
 
-    def test_bloqueia_apos_exceder_limite(self):
+    @patch("django_ratelimit.core._get_window", return_value=0)
+    def test_bloqueia_apos_exceder_limite(self, _mock_get_window):
         for _ in range(5):
             resposta = self.client.post(
                 self.url,
