@@ -1,19 +1,35 @@
 import json
+import os
+from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 from django.core.exceptions import ValidationError
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.db import IntegrityError, transaction
 from django.test import RequestFactory, TestCase, override_settings
 from rest_framework.test import APITestCase
 from apps.cadastro.interface import escopo_do_request
 from rest_framework.test import APIRequestFactory
 from django.conf import settings
+from apps.apuracao.models import (
+    Ciclo,
+    Homologacao,
+    ResultadoAvaliado,
+    ResultadoIndicador,
+    SituacaoApuracao,
+    StatusCiclo,
+)
 from apps.auditoria.interface import registros, registrar
+from apps.auditoria.models import RegistroAuditoria
+from apps.cadastro.management.commands.seed_demo import CODIGO_NORMATIVA, meses_demonstracao
 from apps.cadastro.models import Avaliado, Distrito, Unidade
+from apps.coleta.models import HistoricoRegistro, RegistroIndicador, StatusRegistro
+from apps.normativa.models import Competencia, Indicador, Normativa, RegraCalculo
 
 from apps.cadastro.models import Avaliado, PerfilId, Status, Distrito, Unidade, TipoUnidade
 
@@ -683,4 +699,128 @@ class AuditoriaEscopoTest(APITestCase):
         self.assertEqual(
             unidades_retornadas,
             {"Unidade 1", "Unidade 2"}
+        )
+
+
+class SeedDemoTest(TestCase):
+    senha = "Senha-demo-ficticia-123"
+
+    def test_sem_senha_o_comando_recusa(self):
+        with mock.patch.dict(os.environ, {"SGGD_DEMO_PASSWORD": ""}, clear=False):
+            os.environ.pop("SGGD_DEMO_PASSWORD", None)
+            with self.assertRaises(CommandError) as bloco:
+                call_command("seed_demo", verbosity=0)
+        self.assertIn("SGGD_DEMO_PASSWORD", str(bloco.exception))
+        self.assertFalse(get_user_model().objects.filter(username="cam").exists())
+
+    def test_duas_execucoes_nao_duplicam_e_a_competencia_anterior_fica_publicada(self):
+        with mock.patch.dict(os.environ, {"SGGD_DEMO_PASSWORD": self.senha}):
+            call_command("seed_demo", verbosity=0)
+            foto = self._foto()
+            self._conferir_demonstracao()
+            call_command("seed_demo", verbosity=0)
+            self.assertEqual(self._foto(), foto)
+            call_command("seed_demo", "--reset", verbosity=0)
+            self.assertEqual(self._foto(), foto)
+            self._conferir_demonstracao()
+
+    def _conferir_demonstracao(self):
+        Usuario = get_user_model()
+        (ano_a, mes_a), (ano_b, mes_b) = meses_demonstracao()
+        cam = Usuario.objects.get(username="cam")
+        configurador = Usuario.objects.get(username="configurador")
+        norte = Usuario.objects.get(username="tecnico_norte")
+        sul = Usuario.objects.get(username="tecnico_sul")
+        self.assertTrue(cam.check_password(self.senha))
+        self.assertTrue(cam.groups.filter(name="CAM/SECOGE").exists())
+        self.assertTrue(configurador.groups.filter(name="Configurador").exists())
+        self.assertTrue(norte.groups.filter(name="Técnico").exists())
+        self.assertTrue(sul.groups.filter(name="Técnico").exists())
+        self.assertTrue(Usuario.objects.get(username="helena").groups.filter(name="Avaliado").exists())
+        self.assertTrue(Usuario.objects.get(username="caio").groups.filter(name="Avaliado").exists())
+
+        escopo_norte = escopo_do_request(SimpleNamespace(user=norte, auth=None))
+        escopo_sul = escopo_do_request(SimpleNamespace(user=sul, auth=None))
+        self.assertFalse(escopo_norte.municipal)
+        self.assertIsNone(escopo_norte.unidade_id)
+        self.assertIsNotNone(escopo_norte.distrito_id)
+        self.assertIsNotNone(escopo_sul.distrito_id)
+        self.assertNotEqual(escopo_norte.distrito_id, escopo_sul.distrito_id)
+
+        self.assertEqual(Distrito.objects.count(), 2)
+        self.assertEqual(Unidade.objects.count(), 6)
+        for distrito in Distrito.objects.all():
+            self.assertGreaterEqual(distrito.unidades.count(), 2)
+            self.assertLessEqual(distrito.unidades.count(), 3)
+        self.assertEqual(Avaliado.objects.filter(matricula__startswith="DEMO-").count(), 10)
+        self.assertTrue(all(pessoa.email.endswith("@example.test") for pessoa in Avaliado.objects.all()))
+
+        normativa = Normativa.objects.get(codigo=CODIGO_NORMATIVA)
+        self.assertEqual(normativa.situacao, "vigente")
+        formas = set(
+            Indicador.objects.filter(normativa=normativa, nivel="indicador").values_list(
+                "forma_calculo",
+                flat=True,
+            )
+        )
+        self.assertEqual(formas, {"proporcao", "media_subindicadores", "nota_informada"})
+        pai = Indicador.objects.get(normativa=normativa, codigo="DEMO-2")
+        self.assertEqual(pai.filhos.count(), 2)
+        self.assertEqual(pai.regras.get().peso_excepcional, Decimal("25"))
+        self.assertIsNone(Indicador.objects.get(normativa=normativa, codigo="DEMO-4").regras.get().meta)
+
+        homologacao = Homologacao.objects.get(ano=ano_a, mes=mes_a)
+        self.assertEqual(homologacao.situacao, SituacaoApuracao.PUBLICADA)
+        self.assertIsNotNone(homologacao.publicada_em)
+        self.assertTrue(homologacao.confirmou_zerados)
+        self.assertEqual(homologacao.usuario_id, cam.pk)
+        self.assertFalse(
+            RegistroIndicador.objects.filter(ano=ano_a, mes=mes_a)
+            .exclude(status=StatusRegistro.ENVIADO)
+            .exists()
+        )
+        do_norte = RegistroIndicador.objects.filter(ano=ano_a, mes=mes_a, distrito_id=escopo_norte.distrito_id)
+        do_sul = RegistroIndicador.objects.filter(ano=ano_a, mes=mes_a, distrito_id=escopo_sul.distrito_id)
+        self.assertTrue(do_norte.exists())
+        self.assertTrue(all(registro.responsavel_id == norte.pk for registro in do_norte))
+        self.assertTrue(all(registro.responsavel_id == sul.pk for registro in do_sul))
+
+        helena = Avaliado.objects.get(matricula="DEMO-1001")
+        resultado = ResultadoAvaliado.objects.get(avaliado_id=helena.id, ano=ano_a, mes=mes_a)
+        por_codigo = {item.indicador_codigo: item for item in resultado.indicadores.all()}
+        self.assertEqual(por_codigo["DEMO-1"].pontos, Decimal("16.7"))
+        self.assertEqual(por_codigo["DEMO-2"].nota, Decimal("70"))
+        self.assertEqual(por_codigo["DEMO-2"].pontos, Decimal("17.5"))
+        self.assertEqual(por_codigo["DEMO-2"].peso_vigente, Decimal("25"))
+        self.assertEqual(por_codigo["DEMO-3"].pontos, Decimal("12"))
+        self.assertTrue(por_codigo["DEMO-4"].zerado)
+        self.assertEqual(por_codigo["DEMO-4"].motivo, "sem_meta")
+        self.assertEqual(por_codigo["DEMO-4"].pontos, Decimal("0"))
+        self.assertEqual(resultado.nota, Decimal("46.2"))
+
+        self.assertEqual(Ciclo.objects.get(ano=ano_b, mes=mes_b).status, StatusCiclo.ABERTO)
+        self.assertFalse(Homologacao.objects.filter(ano=ano_b, mes=mes_b).exists())
+        atuais = RegistroIndicador.objects.filter(ano=ano_b, mes=mes_b)
+        self.assertTrue(atuais.filter(status=StatusRegistro.ENVIADO, distrito_id=escopo_norte.distrito_id).exists())
+        self.assertTrue(atuais.filter(status=StatusRegistro.ENVIADO, distrito_id=escopo_sul.distrito_id).exists())
+        self.assertTrue(atuais.filter(status=StatusRegistro.RASCUNHO, valor__isnull=False).exists())
+        self.assertTrue(atuais.filter(status=StatusRegistro.RASCUNHO, valor__isnull=True).exists())
+
+    def _foto(self):
+        return (
+            get_user_model().objects.count(),
+            Distrito.objects.count(),
+            Unidade.objects.count(),
+            Avaliado.objects.count(),
+            Normativa.objects.count(),
+            Indicador.objects.count(),
+            RegraCalculo.objects.count(),
+            Competencia.objects.count(),
+            Ciclo.objects.count(),
+            Homologacao.objects.count(),
+            ResultadoAvaliado.objects.count(),
+            ResultadoIndicador.objects.count(),
+            RegistroIndicador.objects.count(),
+            HistoricoRegistro.objects.count(),
+            RegistroAuditoria.objects.count(),
         )
