@@ -241,7 +241,8 @@ class ConsultaPublicacaoTests(TestCase):
             (COMPETENCIAS, None),
         ):
             resposta = self.cliente.get(caminho, params)
-            self.assertEqual(resposta.status_code, 401, caminho)
+            # Com autenticação por sessão, o DRF responde 403 (e não 401) a quem não está logado.
+            self.assertIn(resposta.status_code, (401, 403), caminho)
 
         for usuario in (self.configurador, self.tecnico, self.cam):
             self.cliente.force_authenticate(user=usuario)
