@@ -5,6 +5,7 @@ import { StatusBadge } from '../components/StatusBadge';
 import { api, ErroApi } from '../services/api';
 import type { ResumoApuracao } from '../services/api';
 import { labelEscopo } from '../utils/escopo';
+import { podeExportarResultados } from '../utils/permissoes';
 
 function exibir(valor: string | null) {
   if (valor == null || valor === '') return '—';
@@ -20,12 +21,32 @@ const SITUACAO: Record<ResumoApuracao['situacao'], string> = {
 };
 
 export function Dashboard() {
-  const { perfilAtual, competenciaId, competencias, cadastro, autenticado } = useApp();
+  const { perfilAtual, competenciaId, competencias, cadastro, autenticado, usuarioLogado } = useApp();
   const navigate = useNavigate();
   const competencia = competencias.find((item) => item.id === competenciaId);
   const [resumo, setResumo] = useState<ResumoApuracao | null>(null);
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState('');
+  const [exportando, setExportando] = useState(false);
+  const [erroExportacao, setErroExportacao] = useState('');
+  const podeExportar = podeExportarResultados(usuarioLogado);
+
+  async function exportar() {
+    if (!competencia) return;
+    setExportando(true);
+    setErroExportacao('');
+    try {
+      await api.exportarResultados(competencia.ano, competencia.mes);
+    } catch (e: unknown) {
+      const mensagem =
+        e instanceof ErroApi
+          ? Object.values(e.campos).flat().join(' ')
+          : 'Não foi possível exportar o CSV.';
+      setErroExportacao(mensagem || 'Não foi possível exportar o CSV.');
+    } finally {
+      setExportando(false);
+    }
+  }
 
   useEffect(() => {
     if (!autenticado || !competencia) {
@@ -76,11 +97,23 @@ export function Dashboard() {
           <h1>Dashboard — {labelEscopo(perfilAtual, cadastro)}</h1>
         </div>
         <div className="page-header-actions">
+          {podeExportar && (
+            <button
+              className="btn btn-primary"
+              type="button"
+              disabled={!competencia || exportando}
+              onClick={() => void exportar()}
+            >
+              {exportando ? 'Exportando…' : 'Exportar CSV'}
+            </button>
+          )}
           <button className="btn" type="button" onClick={() => navigate('/indicadores')}>
             Ver indicadores
           </button>
         </div>
       </div>
+
+      {erroExportacao && <p className="form-normativa-erro">{erroExportacao}</p>}
 
       <div className="section">
         <div className="section-title">

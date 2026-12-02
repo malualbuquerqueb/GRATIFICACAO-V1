@@ -5,6 +5,7 @@ import { RotaProtegida } from './components/RotaProtegida';
 import { Layout } from './components/Layout';
 import { Login } from './pages/Login';
 import { Dashboard } from './pages/Dashboard';
+import { MinhaPontuacao } from './pages/MinhaPontuacao';
 //import { Indicadores } from './pages/Indicadores';
 import { Preenchimento } from './pages/Preenchimento';
 import { Validacao } from './pages/Validacao';
@@ -28,6 +29,7 @@ export default function App() {
           <Route element={<RotaProtegida />}>
             <Route element={<Layout />}>
               <Route path="/dashboard" element={<Dashboard />} />
+              <Route path="/minha-pontuacao" element={<RotaComPermissao rota="/minha-pontuacao"><MinhaPontuacao /></RotaComPermissao>} />
               <Route path="/configuracao-indicadores" element={
               <RotaComPermissao rota="/configuracao-indicadores">
                 <ConfiguracaoIndicadores />
