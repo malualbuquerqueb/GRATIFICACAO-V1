@@ -29,8 +29,8 @@
 | 1 | Login e controle de acesso por perfil com escopo por unidade | **Parcial** | `backend/apps/acesso/views_auth.py`: `csrf` (L17-19), `login_view` (L24-74, `@ratelimit` 5/min), `me` (L91-100), `logout_view` (L103-108). Grupos Técnico, Configurador, CAM/SECOGE e Avaliado nas migrations `acesso/0002`, `0004` e `0006`. Escopo em `backend/apps/cadastro/escopo.py` (`Escopo` L34-78, `escopo_do_request` L92-110). | Backend completo, com sessão Django e CSRF. O front mapeia mal os perfis (`frontend/src/context/AppContext.tsx` L93-110): Avaliado vira `gestor`, coordenador não é distinguido e Técnico é ignorado. `/usuarios-permissoes` só libera superuser (`frontend/src/utils/permissoes.ts` L4-10), mas a Sidebar mostra o item para configurador e seab. |
 | 2 | Cadastros básicos (distritos, unidades, servidores/avaliados) | **Concluído** | `backend/apps/cadastro/models.py`: `Distrito`, `Unidade`, `Avaliado`. Rotas `/api/distritos/`, `/api/unidades/`, `/api/usuarios/`, `/api/vinculos/` e `/api/cadastro/importar/`. Tela `UsuariosPermissoes.tsx` via API. | Não existe model de **cargo**: ele aparece só como texto em `RegraCalculo`, e `Avaliado` não tem o campo. |
 | 3 | Normativa: indicadores e regras de cálculo configuráveis | **Parcial (em andamento)** | `backend/apps/normativa/`: models `Normativa`, `Competencia`, `Indicador` e `RegraCalculo`; services com 744 linhas; rotas em `/api/normativa/`; `interface.py` com `regras_para_apuracao` (L94) e `indicadores_para_coleta` (L110). Front em `ConfiguracaoIndicadores.tsx` e `components/normativa/*` via API. | Regras só têm GET e POST. Normativa e competência não têm edição. `Competencia` não tem status. `Indicadores.tsx` está sem rota. O grupo precisa confirmar o que falta. |
-| 4 | Ciclo de avaliação (abertura, lançamento, encerramento) | **Não iniciado** | `backend/apps/coleta/models.py` e `backend/apps/apuracao/models.py` vazios; `apuracao/urls.py`, `api.py`, `services.py` e `serializers.py` vazios. A permissão `encerrar_ciclo` existe, mas sem código. | O front tem um protótipo **em mock** (`AppContext.tsx` L127-130 e L501-639), nas telas Preenchimento, Validação e Fechamento. |
-| 5 | Cálculo da gratificação aplicando a normativa | **Não iniciado** | `apuracao/services.py` vazio. A normativa expõe as regras (`regras_para_apuracao`, `soma_pesos_de_primeiro_nivel` em `normativa/interface.py` L162) e o texto `ORIENTACAO_CALCULO` (`normativa/models.py` L44-57). | O cálculo hoje está **no front** (`AppContext.tsx` L549-550, `min(valor/meta, 1) × peso`). Precisa ir para o backend. |
+| 4 | ~~Ciclo de avaliação (abertura, lançamento, encerramento)~~ | ~~**Não iniciado**~~ | `backend/apps/coleta/models.py` e `backend/apps/apuracao/models.py` vazios; `apuracao/urls.py`, `api.py`, `services.py` e `serializers.py` vazios. A permissão `encerrar_ciclo` existe, mas sem código. | O front tem um protótipo **em mock** (`AppContext.tsx` L127-130 e L501-639), nas telas Preenchimento, Validação e Fechamento. |
+| 5 | ~~Cálculo da gratificação aplicando a normativa~~ | ~~**Não iniciado**~~ | `apuracao/services.py` vazio. A normativa expõe as regras (`regras_para_apuracao`, `soma_pesos_de_primeiro_nivel` em `normativa/interface.py` L162) e o texto `ORIENTACAO_CALCULO` (`normativa/models.py` L44-57). | O cálculo hoje está **no front** (`AppContext.tsx` L549-550, `min(valor/meta, 1) × peso`). Precisa ir para o backend. |
 | 6 | Relatórios, exportação e consulta pelo servidor | **Não iniciado** | `backend/apps/publicacao/` é stub. A permissão `consultar_propria_pontuacao` existe sem código. Só há **importação** de CSV (`normativa/services.py`, `importar_indicadores`). | Não há tela de consulta para o servidor nem exportação. |
 | 7 | Auditoria das operações sensíveis | **Concluído** (escopo atual) | `backend/apps/auditoria/models.py` (`RegistroAuditoria`), `/api/auditoria/` exigindo `consultar_auditoria` (`auditoria/views.py` L53-54), escopo por unidade e distrito (L60-69). É chamada por `cadastro.services` e `normativa.services` via `auditoria.interface.registrar`. Tela `Auditoria.tsx` via API. | Cada módulo novo precisa chamar `registrar`. Os FKs por string para `cadastro.Unidade` e `Distrito` (`auditoria/models.py` L41-55) contornam a regra de comunicar só por interface. |
 | 8 | Recurso (análise de recursos) | **Não iniciado** | `backend/apps/recurso/` é stub. As permissões `apresentar_recurso` e `julgar_recurso` existem sem código. | Não há tela nem mock. |
@@ -246,9 +246,9 @@ Legenda: **P0** bloqueia a entrega; **P1** importante; **P2** desejável. Esfor�
 
 | ID | Tarefa | Prio | Esforço | Depende de | Critério de aceite | Responsável |
 |----|--------|------|---------|------------|--------------------|-------------|
-| A1 | **Feita.** Merge de `origin/deploy/aws` em `develop`, com `urls.py` resolvido | P0 | P | — | `develop` tem as rotas `api/normativa/`, `health/` e `observability-check/` | Maria Julia |
+| ~~A1~~ | ~~**Feita.** Merge de `origin/deploy/aws` em `develop`, com `urls.py` resolvido~~ | ~~P0~~ | ~~P~~ | ~~—~~ | ~~`develop` tem as rotas `api/normativa/`, `health/` e `observability-check/`~~ | ~~Maria Julia~~ |
 | A2 | Remover `node_modules/` da raiz do índice (`git rm -r --cached node_modules`), criar `.gitignore` na raiz e atualizar `backend/.env.example` (com `SGGD_PERFIL_SIMULADO=0` e as variáveis do deploy) | P0 | P | A1 | `git ls-files node_modules` vazio; `.env.example` documenta todas as variáveis lidas no `settings.py` | Maria Julia |
-| A3 | Renomear `backend/apps/acesso/testes_login.py` para `test_login.py` | P0 | P | A1 | O log da FF4 mostra os 6 testes de login rodando | Matheus |
+| ~~A3~~ | ~~Renomear `backend/apps/acesso/testes_login.py` para `test_login.py`~~ | ~~P0~~ | ~~P~~ | ~~A1~~ | ~~O log da FF4 mostra os 6 testes de login rodando~~ | ~~Matheus~~ |
 | A4 | Adicionar `SGGD_PERFIL_SIMULADO=0` na task definition `sggd-backend` e confirmar que `DJANGO_SECURE_SSL_REDIRECT` continua ausente ou `0` | P0 | P | — | Nova revisão da task definition ativa no serviço | Maria Julia |
 | A5 | Pipeline verde em `develop` (FF1 a FF6) | P0 | M | A1-A3 | Todos os estágios do CodeBuild verdes; contagem real de testes registrada | Maria Julia (pipeline), Matheus (testes que falharem) |
 | A6 | Merge em `deploy/aws`, deploy no ECS e checklist da seção 4.7 | P0 | M | A4, A5 | Todos os itens do checklist marcados, incluindo traces no Grafana | Maria Julia |
@@ -285,21 +285,21 @@ Regras para todos os módulos:
 |----|-----------------|--------|------|---------|------------|--------------------|
 | B0.1 | normativa / API | Fechar as lacunas que o grupo confirmar: edição de regra, normativa e competência (hoje só GET e POST em `normativa/urls.py`) | P0 | M | Dúvidas N1 e N2 | Endpoints com testes e auditoria |
 | B0.2 | normativa / front | Decidir o destino de `Indicadores.tsx`: ganhar rota via API ou ser removida | P0 | P | — | Sidebar sem link quebrado |
-| B0.3 | normativa / interface | Congelar `indicadores_para_coleta` e `regras_para_apuracao` como contrato estável | P0 | P | — | Testes de contrato em `normativa/tests.py` |
-| B1.1 | apuracao (ciclo) / model | Model do ciclo por competência (ano e mês, status, datas) e migration. O encerramento é da apuração (docstring de `normativa/models.py` L13-15). A competência é validada via `normativa.interface`. | P0 | M | B0.3, dúvidas C1 e C2 | `makemigrations --check` limpo |
-| B1.2 | apuracao (ciclo) / services | `abrir_ciclo` e `encerrar_ciclo` (permissão `encerrar_ciclo`) com validações | P0 | M | B1.1 | Testes de transição e de permissão |
-| B1.3 | apuracao (ciclo) / API | `GET /api/apuracao/ciclos/` (com progresso por status) e `POST /api/apuracao/ciclos/{ano}-{mes}/encerrar/`; incluir `api/apuracao/` em `sggd/urls.py` | P0 | P | B1.2 | Testes de API, 403 sem permissão |
-| B1.4 | apuracao (ciclo) / auditoria | Registrar a abertura e o encerramento | P0 | P | B1.2 | Registro visível em `/api/auditoria/` |
-| B2.1 | coleta / model | `RegistroIndicador` (competência, unidade, indicador, valor, status, responsável) e histórico | P0 | M | B1.1, dúvidas L1-L4 | Migration criada |
+| ~~B0.3~~ | ~~normativa / interface~~ | ~~Congelar `indicadores_para_coleta` e `regras_para_apuracao` como contrato estável~~ | ~~P0~~ | ~~P~~ | ~~—~~ | ~~Testes de contrato em `normativa/tests.py`~~ |
+| ~~B1.1~~ | ~~apuracao (ciclo) / model~~ | ~~Model do ciclo por competência (ano e mês, status, datas) e migration. O encerramento é da apuração (docstring de `normativa/models.py` L13-15). A competência é validada via `normativa.interface`.~~ | ~~P0~~ | ~~M~~ | ~~B0.3, dúvidas C1 e C2~~ | ~~`makemigrations --check` limpo~~ |
+| ~~B1.2~~ | ~~apuracao (ciclo) / services~~ | ~~`abrir_ciclo` e `encerrar_ciclo` (permissão `encerrar_ciclo`) com validações~~ | ~~P0~~ | ~~M~~ | ~~B1.1~~ | ~~Testes de transição e de permissão~~ |
+| ~~B1.3~~ | ~~apuracao (ciclo) / API~~ | ~~`GET /api/apuracao/ciclos/` (com progresso por status) e `POST /api/apuracao/ciclos/{ano}-{mes}/encerrar/`; incluir `api/apuracao/` em `sggd/urls.py`~~ | ~~P0~~ | ~~P~~ | ~~B1.2~~ | ~~Testes de API, 403 sem permissão~~ |
+| ~~B1.4~~ | ~~apuracao (ciclo) / auditoria~~ | ~~Registrar a abertura e o encerramento~~ | ~~P0~~ | ~~P~~ | ~~B1.2~~ | ~~Registro visível em `/api/auditoria/`~~ |
+| ~~B2.1~~ | ~~coleta / model~~ | ~~`RegistroIndicador` (competência, unidade, indicador, valor, status, responsável) e histórico~~ | ~~P0~~ | ~~M~~ | ~~B1.1, dúvidas L1-L4~~ | ~~Migration criada~~ |
 | B2.2 | coleta / services | Gerar os registros a partir de `normativa.interface.indicadores_para_coleta`; máquina de estados (rascunho, envio, validação, correção, devolução); escopo via `cadastro.interface.escopo_do_request` | P0 | G | B2.1 | Testes de cada transição válida e inválida e de escopo |
 | B2.3 | coleta / API | `GET/PATCH /api/coleta/registros/` e as ações `enviar`, `validar`, `solicitar-correcao` e `devolver` | P0 | M | B2.2 | Testes de API com permissão e escopo |
 | B2.4 | coleta / front | Trocar o mock de Preenchimento, Validação e `IndicadorDetalhes` pela API (detalhes abaixo) | P0 | M | B2.3 | As telas funcionam sem `REGISTROS_INICIAIS` |
-| B2.5 | coleta / auditoria | Registrar cada transição de status | P0 | P | B2.2 | Testes verificando o registro |
-| B3.1 | apuracao / model | Resultado por competência (por unidade ou por servidor, conforme a dúvida A1) e homologação | P0 | M | B2.1, dúvidas A1-A5 | Migration criada |
-| B3.2 | apuracao / services | `calcular_pontuacao(ano, mes)` aplicando `ORIENTACAO_CALCULO` (formas `proporcao`, `media_subindicadores` e `nota_informada`) com `regras_para_apuracao` e `soma_pesos_de_primeiro_nivel`; `homologar` (permissão `homologar_resultado`) | P0 | G | B3.1, B2.2 | Testes com casos da planilha atual do Google Sheets (fornecida pelo grupo) |
-| B3.3 | apuracao / API | `GET /api/apuracao/resultados/?ano&mes`, `GET /api/apuracao/resumo/?ano&mes` (com escopo) e `POST .../homologar/` | P0 | M | B3.2 | Testes de API |
+| ~~B2.5~~ | ~~coleta / auditoria~~ | ~~Registrar cada transição de status~~ | ~~P0~~ | ~~P~~ | ~~B2.2~~ | ~~Testes verificando o registro~~ |
+| ~~B3.1~~ | ~~apuracao / model~~ | ~~Resultado por competência (por unidade ou por servidor, conforme a dúvida A1) e homologação~~ | ~~P0~~ | ~~M~~ | ~~B2.1, dúvidas A1-A5~~ | ~~Migration criada~~ |
+| ~~B3.2~~ | ~~apuracao / services~~ | ~~`calcular_pontuacao(ano, mes)` aplicando `ORIENTACAO_CALCULO` (formas `proporcao`, `media_subindicadores` e `nota_informada`) com `regras_para_apuracao` e `soma_pesos_de_primeiro_nivel`; `homologar` (permissão `homologar_resultado`)~~ | ~~P0~~ | ~~G~~ | ~~B3.1, B2.2~~ | ~~Testes com casos da planilha atual do Google Sheets (fornecida pelo grupo)~~ |
+| ~~B3.3~~ | ~~apuracao / API~~ | ~~`GET /api/apuracao/resultados/?ano&mes`, `GET /api/apuracao/resumo/?ano&mes` (com escopo) e `POST .../homologar/`~~ | ~~P0~~ | ~~M~~ | ~~B3.2~~ | ~~Testes de API~~ |
 | B3.4 | apuracao / front | Dashboard e Fechamento via API; remover o cálculo do front (`AppContext.tsx` L549-550) | P0 | M | B3.3, B1.3 | Nenhum cálculo de pontos no front |
-| B3.5 | apuracao / auditoria | Registrar o cálculo e a homologação | P0 | P | B3.2 | Testes |
+| ~~B3.5~~ | ~~apuracao / auditoria~~ | ~~Registrar o cálculo e a homologação~~ | ~~P0~~ | ~~P~~ | ~~B3.2~~ | ~~Testes~~ |
 | B4.1 | recurso / model | `Recurso` (resultado contestado, motivo, status, decisão, julgador, datas) | P1 | M | B3.1, dúvidas R1-R4 | Migration criada |
 | B4.2 | recurso / services | `apresentar_recurso` (Avaliado) e `julgar_recurso` (CAM/SECOGE). Um recurso deferido aciona novo cálculo via `apuracao.interface` | P1 | M | B4.1, B3.2 | Testes de prazo, permissão e recálculo |
 | B4.3 | recurso / API | `GET/POST /api/recurso/recursos/` e `POST .../{id}/julgar/` | P1 | P | B4.2 | Testes de API |
@@ -358,44 +358,44 @@ Regras para todos os módulos:
 ## 6. Dúvidas em aberto (regras de negócio que o código não responde)
 
 **Normativa**
-- **N1.** O que falta exatamente para a normativa ser considerada pronta?
-- **N2.** Uma regra de cálculo pode ser editada depois de vinculada a uma competência? Hoje a normativa vinculada é bloqueada em `normativa/models.py` (`Normativa.clean`).
+- ~~**N1.** O que falta exatamente para a normativa ser considerada pronta?~~
+- ~~**N2.** Uma regra de cálculo pode ser editada depois de vinculada a uma competência? Hoje a normativa vinculada é bloqueada em `normativa/models.py` (`Normativa.clean`).~~
 
 **Coleta e validação**
-- **L1.** Quem lança os resultados? O RBAC dá `registrar_resultado` ao grupo Técnico, mas o front mostra Preenchimento para o gestor.
-- **L2.** Quem valida e quem homologa? `homologar_resultado` é só do CAM/SECOGE, mas o front mostra Validação para o coordenador e para o seab. A validação pelo coordenador é uma etapa separada da homologação?
-- **L3.** Qual a diferença entre "solicitar correção" (status Em revisão) e "devolver" (status Devolvido)?
-- **L4.** Pode haver reenvio ou alteração depois da validação?
+- ~~**L1.** Quem lança os resultados? O RBAC dá `registrar_resultado` ao grupo Técnico, mas o front mostra Preenchimento para o gestor.~~
+- ~~**L2.** Quem valida e quem homologa? `homologar_resultado` é só do CAM/SECOGE, mas o front mostra Validação para o coordenador e para o seab. A validação pelo coordenador é uma etapa separada da homologação?~~
+- ~~**L3.** Qual a diferença entre "solicitar correção" (status Em revisão) e "devolver" (status Devolvido)?~~
+- ~~**L4.** Pode haver reenvio ou alteração depois da validação?~~
 
 **Cálculo**
-- **A1.** Qual a granularidade do registro: por unidade e indicador, ou por servidor? Como a nota da unidade vira a gratificação de cada servidor?
-- **A2.** De onde vem o cargo do servidor? `Avaliado` não tem esse campo, mas a `RegraCalculo` filtra por cargo.
-- **A3.** A pontuação vira valor em reais? Se sim, qual o valor-base, o teto e a proporcionalidade (afastamentos, dias trabalhados)?
-- **A4.** Qual a regra de arredondamento? O protótipo usa 1 casa decimal.
-- **A5.** Como tratar indicador sem meta? A `ORIENTACAO_CALCULO` diz que a apuração não calcula: isso zera a nota ou exclui o indicador da soma?
+- ~~**A1.** Qual a granularidade do registro: por unidade e indicador, ou por servidor? Como a nota da unidade vira a gratificação de cada servidor?~~
+- ~~**A2.** De onde vem o cargo do servidor? `Avaliado` não tem esse campo, mas a `RegraCalculo` filtra por cargo.~~
+- ~~**A3.** A pontuação vira valor em reais? Se sim, qual o valor-base, o teto e a proporcionalidade (afastamentos, dias trabalhados)?~~
+- ~~**A4.** Qual a regra de arredondamento? O protótipo usa 1 casa decimal.~~
+- ~~**A5.** Como tratar indicador sem meta? A `ORIENTACAO_CALCULO` diz que a apuração não calcula: isso zera a nota ou exclui o indicador da soma?~~
 
 **Ciclo**
-- **C1.** Existe prazo de fechamento? Hoje aparece só como `dataPrevistaFechamento` no mock.
-- **C2.** O que acontece com registros não enviados no encerramento? Um ciclo pode ser reaberto?
+- ~~**C1.** Existe prazo de fechamento? Hoje aparece só como `dataPrevistaFechamento` no mock.~~
+- ~~**C2.** O que acontece com registros não enviados no encerramento? Um ciclo pode ser reaberto?~~
 
 **Recurso**
-- **R1.** Qual o prazo para apresentar recurso? Ele conta a partir da homologação ou da publicação?
-- **R2.** Quantas instâncias de julgamento existem?
-- **R3.** O recurso suspende a publicação ou o envio para a folha?
-- **R4.** Um recurso deferido recalcula só o servidor ou a unidade inteira?
+- ~~**R1.** Qual o prazo para apresentar recurso? Ele conta a partir da homologação ou da publicação?~~
+- ~~**R2.** Quantas instâncias de julgamento existem?~~
+- ~~**R3.** O recurso suspende a publicação ou o envio para a folha?~~
+- ~~**R4.** Um recurso deferido recalcula só o servidor ou a unidade inteira?~~
 
 **Publicação**
-- **P1.** A publicação é um passo separado do encerramento? Ela é individual ou em lista?
-- **P2.** O que o servidor vê na consulta: só a nota final ou o detalhamento por indicador?
+- ~~**P1.** A publicação é um passo separado do encerramento? Ela é individual ou em lista?~~
+- ~~**P2.** O que o servidor vê na consulta: só a nota final ou o detalhamento por indicador?~~
 
 **Pagamento**
-- **F1.** Qual o formato da integração com a folha: arquivo (CSV, TXT de layout fixo) ou API?
-- **F2.** Qual o sistema de folha de destino e quais campos vão na remessa?
-- **F3.** Como a folha confirma o recebimento?
-- **F4.** Como tratar correções depois do envio?
+- ~~**F1.** Qual o formato da integração com a folha: arquivo (CSV, TXT de layout fixo) ou API?~~
+- ~~**F2.** Qual o sistema de folha de destino e quais campos vão na remessa?~~
+- ~~**F3.** Como a folha confirma o recebimento?~~
+- ~~**F4.** Como tratar correções depois do envio?~~
 
 **Relatórios**
-- **REL1.** Quais relatórios entram, em que formato (CSV, XLSX ou PDF) e para quais perfis?
+- ~~**REL1.** Quais relatórios entram, em que formato (CSV, XLSX ou PDF) e para quais perfis?~~
 
 **Autenticação**
-- **AU1.** Quando entra a autenticação institucional (OIDC ou SAML)? Hoje há só sessão Django, marcada como provisória em `settings.py` L136.
+- ~~**AU1.** Quando entra a autenticação institucional (OIDC ou SAML)? Hoje há só sessão Django, marcada como provisória em `settings.py` L136.~~
