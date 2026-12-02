@@ -131,7 +131,7 @@ function perfilDoUsuario(usuario: UsuarioAutenticado): PerfilId {
     return 'seab';
   }
 
-  // Gestor e coordenador são avaliados: consultam e recorrem, sem Preenchimento nem Validação.
+  // Gestor e coordenador são avaliados: consultam e recorrem, sem Preenchimento nem Homologação.
   return 'coordenador';
 }
 

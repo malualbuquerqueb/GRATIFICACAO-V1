@@ -309,6 +309,23 @@ export const api = {
 
   listarCiclos: () => requisicao<ListaCiclos>('/apuracao/ciclos/'),
 
+  calcularCiclo: (identificador: string) =>
+    requisicao<ResultadosApuracao>(`/apuracao/ciclos/${identificador}/calcular/`, {
+      method: 'POST',
+    }),
+
+  homologarCiclo: (identificador: string, confirmarZerados: boolean) =>
+    requisicao<ResultadosApuracao>(`/apuracao/ciclos/${identificador}/homologar/`, {
+      method: 'POST',
+      body: json({ confirmar_zerados: confirmarZerados }),
+    }),
+
+  listarResultados: (ano: number, mes: number) =>
+    requisicao<ResultadosApuracao>(`/apuracao/resultados/?ano=${ano}&mes=${mes}`),
+
+  resumoApuracao: (ano: number, mes: number) =>
+    requisicao<ResumoApuracao>(`/apuracao/resumo/?ano=${ano}&mes=${mes}`),
+
   abrirCiclo: (ano: number, mes: number) =>
     requisicao<CicloApuracao>('/apuracao/ciclos/', {
       method: 'POST',
@@ -365,6 +382,64 @@ export interface CicloApuracao {
 export interface ListaCiclos {
   progresso: { aberto: number; encerrado: number };
   ciclos: CicloApuracao[];
+}
+
+export interface PendenciaZerada {
+  avaliado_id: string;
+  avaliado_nome: string;
+  indicador_id: number;
+  indicador_codigo: string;
+  indicador_nome: string;
+  motivo: string;
+}
+
+export interface IndicadorApurado {
+  indicador_id: number;
+  indicador_codigo: string;
+  indicador_nome: string;
+  nivel: string;
+  forma_calculo: string;
+  valor: string | null;
+  meta: string | null;
+  peso_vigente: string;
+  nota: string | null;
+  pontos: string | null;
+  regra: string;
+  pendente_zerar: boolean;
+  zerado: boolean;
+  motivo: string;
+}
+
+export interface ResultadoAvaliadoApi {
+  avaliado_id: string;
+  avaliado_nome: string;
+  unidade_id: string;
+  distrito_id: string;
+  nota: string;
+  indicadores: IndicadorApurado[];
+}
+
+export interface ResultadosApuracao {
+  ano: number;
+  mes: number;
+  situacao: 'nao_calculada' | 'calculada' | 'publicada';
+  publicada: boolean;
+  avaliados: ResultadoAvaliadoApi[];
+  pendencias: PendenciaZerada[];
+}
+
+export interface NotaTerritorial {
+  nota: string;
+  quantidade: number;
+}
+
+export interface ResumoApuracao {
+  ano: number;
+  mes: number;
+  situacao: 'nao_calculada' | 'calculada' | 'publicada';
+  publicada: boolean;
+  unidades: (NotaTerritorial & { unidade_id: string; distrito_id: string })[];
+  distritos: (NotaTerritorial & { distrito_id: string })[];
 }
 
 export interface IndicadorParaColeta {
