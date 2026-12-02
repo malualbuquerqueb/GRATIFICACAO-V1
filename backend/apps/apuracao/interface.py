@@ -1,11 +1,34 @@
 """Contrato da apuração com os outros componentes.
 
-Coleta e os demais importam só este módulo. O ciclo de avaliação mora aqui:
-a normativa cadastra o mês, e este componente diz se aquele mês ainda aceita
-lançamento. Não importe apps.apuracao.models de fora deste app.
+Coleta, publicação, recurso e pagamento importam só este módulo. O ciclo de
+avaliação mora aqui: a normativa cadastra o mês, e este componente diz se
+aquele mês ainda aceita lançamento.
+
+O resultado calculado também sai por aqui. A publicação automática não chama o
+app publicacao: aquele app vai ler ``resultados_publicados``, e a chamada
+inversa fecharia um ciclo entre os dois. Enquanto isso, a competência
+homologada fica com situacao "publicada" na própria apuração.
+
+Não importe apps.apuracao.models de fora deste app.
 """
 
+from .calculo import (
+    IndicadorApurado,
+    ResultadoApurado,
+    recalcular_avaliado,
+    resultado_do_avaliado,
+    resultados_publicados,
+)
 from .models import Ciclo, StatusCiclo
+
+__all__ = [
+    "IndicadorApurado",
+    "ResultadoApurado",
+    "ciclo_aberto",
+    "recalcular_avaliado",
+    "resultado_do_avaliado",
+    "resultados_publicados",
+]
 
 
 def ciclo_aberto(ano, mes):
