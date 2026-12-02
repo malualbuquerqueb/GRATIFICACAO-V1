@@ -15,6 +15,10 @@ ignore_imports =
     # Testes podem montar cenários usando outros componentes
     apps.*.tests -> apps.**
     apps.*.tests.** -> apps.**
+    # O seed de demonstração é o roteiro do fluxo (cadastro, normativa, coleta
+    # e apuração). Não há um app dono disso; a exceção fica só neste comando,
+    # que chama os services públicos e não os helpers privados.
+    apps.cadastro.management.commands.seed_demo -> apps.**
 unmatched_ignore_imports_alerting = none
 
 [importlinter:contract:acesso-sem-regras-de-negocio]
