@@ -1,3 +1,5 @@
-from django.db import models
+"""A publicação não tem modelo próprio.
 
-# Create your models here.
+O resultado fica publicado na apuração (Homologacao.situacao = publicada).
+Este app só consulta esses resultados.
+"""

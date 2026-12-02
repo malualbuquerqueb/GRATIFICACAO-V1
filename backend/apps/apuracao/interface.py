@@ -5,9 +5,9 @@ avaliação mora aqui: a normativa cadastra o mês, e este componente diz se
 aquele mês ainda aceita lançamento.
 
 O resultado calculado também sai por aqui. A publicação automática não chama o
-app publicacao: aquele app vai ler ``resultados_publicados``, e a chamada
-inversa fecharia um ciclo entre os dois. Enquanto isso, a competência
-homologada fica com situacao "publicada" na própria apuração.
+app publicacao: aquele app lê ``competencias_publicadas``, ``resultados_publicados``
+e ``resultado_do_avaliado``. A chamada inversa fecharia um ciclo entre os dois.
+A competência homologada fica com situacao "publicada" na própria apuração.
 
 Não importe apps.apuracao.models de fora deste app.
 """
@@ -19,12 +19,13 @@ from .calculo import (
     resultado_do_avaliado,
     resultados_publicados,
 )
-from .models import Ciclo, StatusCiclo
+from .models import Ciclo, Homologacao, SituacaoApuracao, StatusCiclo
 
 __all__ = [
     "IndicadorApurado",
     "ResultadoApurado",
     "ciclo_aberto",
+    "competencias_publicadas",
     "recalcular_avaliado",
     "resultado_do_avaliado",
     "resultados_publicados",
@@ -47,3 +48,19 @@ def ciclo_aberto(ano, mes):
         mes=mes_i,
         status=StatusCiclo.ABERTO,
     ).exists()
+
+
+def competencias_publicadas():
+    """Competências já publicadas, da mais recente para a mais antiga.
+
+    Cada item traz ano, mês e o instante da publicação. A publicação consulta
+    esta lista; não lê o model de homologação direto.
+    """
+    consulta = Homologacao.objects.filter(situacao=SituacaoApuracao.PUBLICADA).order_by(
+        "-ano",
+        "-mes",
+    )
+    return [
+        {"ano": item.ano, "mes": item.mes, "publicada_em": item.publicada_em}
+        for item in consulta
+    ]
