@@ -119,6 +119,7 @@ class PermissoesPorPapelTests(TestCase):
 
         self.assertTrue(_pode(avaliado, "consultar_propria_pontuacao"))
         self.assertTrue(_pode(avaliado, "apresentar_recurso"))
+        self.assertFalse(_pode(avaliado, "registrar_resultado"))
         for codename in sorted(outras):
             with self.subTest(codename=codename):
                 self.assertFalse(_pode(avaliado, codename))

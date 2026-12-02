@@ -1,39 +1,72 @@
-import { useMemo } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { StatusBadge } from '../components/StatusBadge';
-import { filtrarRegistrosPorEscopo, labelEscopo } from '../utils/escopo';
+import { api, ErroApi } from '../services/api';
+import type { ResumoApuracao } from '../services/api';
+import { labelEscopo } from '../utils/escopo';
+
+function exibir(valor: string | null) {
+  if (valor == null || valor === '') return '—';
+  const numero = Number(valor);
+  if (Number.isNaN(numero)) return valor;
+  return numero.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+}
+
+const SITUACAO: Record<ResumoApuracao['situacao'], string> = {
+  nao_calculada: 'Não calculada',
+  calculada: 'Calculada',
+  publicada: 'Publicada',
+};
 
 export function Dashboard() {
-  const { registros, perfilAtual, competenciaId, competencias, cadastro } = useApp();
+  const { perfilAtual, competenciaId, competencias, cadastro, autenticado } = useApp();
   const navigate = useNavigate();
-  const competencia = competencias.find((c) => c.id === competenciaId);
+  const competencia = competencias.find((item) => item.id === competenciaId);
+  const [resumo, setResumo] = useState<ResumoApuracao | null>(null);
+  const [carregando, setCarregando] = useState(false);
+  const [erro, setErro] = useState('');
 
-  const registrosCompetencia = useMemo(
-    () =>
-      filtrarRegistrosPorEscopo(registros, perfilAtual, cadastro).filter((r) => r.competenciaId === competenciaId),
-    [registros, perfilAtual, competenciaId, cadastro],
-  );
+  useEffect(() => {
+    if (!autenticado || !competencia) {
+      setResumo(null);
+      return;
+    }
+    let ativo = true;
+    setCarregando(true);
+    setErro('');
+    setResumo(null);
+    api
+      .resumoApuracao(competencia.ano, competencia.mes)
+      .then((dados) => {
+        if (ativo) setResumo(dados);
+      })
+      .catch((e: unknown) => {
+        if (!ativo) return;
+        setResumo(null);
+        const mensagem =
+          e instanceof ErroApi
+            ? Object.values(e.campos).flat().join(' ')
+            : 'Não foi possível carregar o resumo da apuração.';
+        setErro(mensagem || 'Não foi possível carregar o resumo da apuração.');
+      })
+      .finally(() => {
+        if (ativo) setCarregando(false);
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [autenticado, competencia?.ano, competencia?.mes]);
 
-  const pendentes = registrosCompetencia.filter((r) => r.status === 'Rascunho' || r.status === 'Devolvido');
-  const enviados = registrosCompetencia.filter((r) => r.status === 'Enviado');
-  const emRevisao = registrosCompetencia.filter((r) => r.status === 'Em revisão');
-  const validados = registrosCompetencia.filter((r) => r.status === 'Validado' || r.status === 'Fechado');
-
-  const pontuacaoProvisoria = useMemo(() => {
-    const comPontos = registrosCompetencia.filter((r) => r.pontuacaoFinal !== null);
-    if (comPontos.length === 0) return null;
-    const total = comPontos.reduce((acc, r) => acc + (r.pontuacaoFinal ?? 0), 0);
-    return Math.round((total / registrosCompetencia.length) * 10) / 10;
-  }, [registrosCompetencia]);
-
-  function nomeUnidade(unidadeId: string) {
-    return cadastro.unidades.find((u) => u.id === unidadeId)?.nome ?? unidadeId;
+  function nomeUnidade(id: string) {
+    return cadastro.unidades.find((item) => item.id === id)?.nome ?? id;
   }
 
-  function nomeDistrito(distritoId: string) {
-    return cadastro.distritos.find((d) => d.id === distritoId)?.nome ?? distritoId;
+  function nomeDistrito(id: string) {
+    return cadastro.distritos.find((item) => item.id === id)?.nome ?? id;
   }
+
+  const situacao = resumo?.publicada ? 'publicada' : (resumo?.situacao ?? 'nao_calculada');
 
   return (
     <div>
@@ -52,100 +85,96 @@ export function Dashboard() {
       <div className="section">
         <div className="section-title">
           Situação da competência
-          <span className="hint">Atualizado conforme os lançamentos recebidos</span>
+          <span className="hint">Notas vindas da apuração</span>
         </div>
         <div className="definition-list">
           <div>
             <dt>Competência</dt>
-            <dd>{competencia?.label}</dd>
+            <dd>{competencia?.label ?? '—'}</dd>
           </div>
           <div>
-            <dt>Status</dt>
+            <dt>Ciclo</dt>
             <dd>
               <StatusBadge status={competencia?.status ?? 'Aberto'} />
             </dd>
           </div>
           <div>
-            <dt>Data prevista de fechamento</dt>
-            <dd>{competencia?.dataPrevistaFechamento}</dd>
+            <dt>Encerramento</dt>
+            <dd>{competencia ? competencia.encerradoEm || 'Ciclo em aberto' : '—'}</dd>
           </div>
           <div>
-            <dt>Indicadores no escopo</dt>
-            <dd>{registrosCompetencia.length}</dd>
+            <dt>Apuração</dt>
+            <dd>{carregando ? 'Carregando…' : SITUACAO[situacao]}</dd>
           </div>
         </div>
       </div>
 
-      <div className="cards-row">
-        <div className="stat-card accent">
-          <div className="stat-label">Pendentes</div>
-          <div className="stat-value">{pendentes.length}</div>
-          <div className="stat-sub">Rascunho ou devolvidos para correção</div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-label">Enviados</div>
-          <div className="stat-value">{enviados.length}</div>
-          <div className="stat-sub">Aguardando revisão</div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-label">Em revisão</div>
-          <div className="stat-value">{emRevisao.length}</div>
-          <div className="stat-sub">Em análise pelo coordenador/SEAB</div>
-        </div>
-        <div className="stat-card">
-          <div className="stat-label">Validados</div>
-          <div className="stat-value">{validados.length}</div>
-          <div className="stat-sub">Pontuação confirmada</div>
-        </div>
-      </div>
+      {erro && <p className="form-normativa-erro">{erro}</p>}
 
       <div className="section">
         <div className="section-title">
-          Pontuação {competencia?.status === 'Fechado' ? 'final' : 'atual/provisória'}
+          Notas das unidades
+          <span className="hint">Média das notas dos avaliados da unidade</span>
         </div>
-        <div className="stat-card" style={{ maxWidth: 260 }}>
-          <div className="stat-label">Pontuação média do escopo</div>
-          <div className="stat-value">{pontuacaoProvisoria !== null ? `${pontuacaoProvisoria} pts` : '—'}</div>
-          <div className="stat-sub">
-            Calculada apenas com os indicadores já validados. Sujeita a alteração até o fechamento.
+        {erro || carregando ? null : !resumo || resumo.unidades.length === 0 ? (
+          <div className="empty-state">
+            {situacao === 'nao_calculada'
+              ? 'A apuração desta competência ainda não foi calculada.'
+              : 'Nenhuma unidade no seu escopo.'}
           </div>
-        </div>
-      </div>
-
-      <div className="section">
-        <div className="section-title">
-          Pendências
-          <span className="hint">{pendentes.length} indicador(es) aguardando ação</span>
-        </div>
-        {pendentes.length === 0 ? (
-          <div className="empty-state">Nenhuma pendência no momento para este escopo.</div>
         ) : (
           <div className="data-table-wrap">
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Indicador</th>
                   <th>Unidade</th>
                   <th>Distrito</th>
-                  <th>Status</th>
-                  <th>Responsável</th>
-                  <th>Última alteração</th>
+                  <th className="cell-num">Avaliados</th>
+                  <th className="cell-num">Nota</th>
                 </tr>
               </thead>
               <tbody>
-                {pendentes.map((r) => (
-                  <tr key={r.id} className="is-clickable" onClick={() => navigate('/indicadores')}>
-                    <td>
-                      <div className="cell-strong">{r.indicadorNome}</div>
-                      <div className="cell-muted">{r.indicadorCodigo}</div>
-                    </td>
-                    <td>{nomeUnidade(r.unidadeId)}</td>
-                    <td>{nomeDistrito(r.distritoId)}</td>
-                    <td>
-                      <StatusBadge status={r.status} />
-                    </td>
-                    <td>{r.responsavel}</td>
-                    <td className="cell-muted">{r.dataAlteracao}</td>
+                {resumo.unidades.map((item) => (
+                  <tr key={item.unidade_id}>
+                    <td className="cell-strong">{nomeUnidade(item.unidade_id)}</td>
+                    <td>{nomeDistrito(item.distrito_id)}</td>
+                    <td className="cell-num">{item.quantidade}</td>
+                    <td className="cell-num">{exibir(item.nota)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <div className="section">
+        <div className="section-title">
+          Notas dos distritos
+          <span className="hint">Média das notas dos avaliados do distrito</span>
+        </div>
+        {erro || carregando ? null : !resumo || resumo.distritos.length === 0 ? (
+          <div className="empty-state">
+            {situacao === 'nao_calculada'
+              ? 'A apuração desta competência ainda não foi calculada.'
+              : 'Nenhum distrito no seu escopo.'}
+          </div>
+        ) : (
+          <div className="data-table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Distrito</th>
+                  <th className="cell-num">Avaliados</th>
+                  <th className="cell-num">Nota</th>
+                </tr>
+              </thead>
+              <tbody>
+                {resumo.distritos.map((item) => (
+                  <tr key={item.distrito_id}>
+                    <td className="cell-strong">{nomeDistrito(item.distrito_id)}</td>
+                    <td className="cell-num">{item.quantidade}</td>
+                    <td className="cell-num">{exibir(item.nota)}</td>
                   </tr>
                 ))}
               </tbody>

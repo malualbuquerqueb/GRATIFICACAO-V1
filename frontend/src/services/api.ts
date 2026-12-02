@@ -2,7 +2,26 @@
 // O Vite encaminha /api para http://127.0.0.1:8000 (ver vite.config.ts).
 // Enquanto não há login real, o perfil escolhido no Header vai no cabeçalho X-Perfil.
 
-import type { AuditoriaEntrada, Distrito, PerfilId, StatusCadastro, Unidade, Usuario } from '../types';
+import type {
+  AuditoriaEntrada,
+  Distrito,
+  PerfilId,
+  RegistroIndicador,
+  StatusCadastro,
+  Unidade,
+  Usuario,
+} from '../types';
+import type {
+  Normativa,
+  CompetenciaNormativa,
+  IndicadorNormativa,
+  RegraCalculo,
+  DadosRegraCalculo,
+  DadosNormativa,
+  DadosCompetencia,
+  DadosIndicador,
+  DadosAtualizacaoIndicador,
+} from '../types/normativa';
 
 const BASE = '/api';
 
@@ -204,4 +223,232 @@ export const api = {
     requisicao<Usuario>(`/usuarios/${id}/${status === 'Ativo' ? 'reativar' : 'inativar'}/`, {
       method: 'POST',
     }).then(semNulos),
+
+  // ==========================================
+  // Normativa e Indicadores
+  // ==========================================
+
+  listarNormativas: () =>
+    requisicao<Normativa[]>('/normativa/normativas/'),
+
+
+  cadastrarNormativa(dados: DadosNormativa) {
+    return requisicao<Normativa>(
+      '/normativa/normativas/',
+      {
+        method: 'POST',
+        body: JSON.stringify(dados),
+      },
+    );
+  },
+
+  cadastrarCompetencia(dados: DadosCompetencia) {
+    return requisicao<CompetenciaNormativa>(
+      '/normativa/competencias/',
+      {
+        method: 'POST',
+        body: JSON.stringify(dados),
+      },
+    );
+  },
+
+
+  listarCompetenciasNormativa: () =>
+    requisicao<CompetenciaNormativa[]>(
+      '/normativa/competencias/'
+    ),
+
+  listarIndicadoresNormativa: (normativaId?: number) =>
+    requisicao<IndicadorNormativa[]>(
+      '/normativa/indicadores/' +
+      (normativaId !== undefined
+        ? `?normativa=${normativaId}`
+        : '')
+    ),
+
+  cadastrarIndicador(dados: DadosIndicador) {
+  return requisicao<IndicadorNormativa>(
+    '/normativa/indicadores/',
+    {
+      method: 'POST',
+      body: json(dados),
+    },
+  );
+},
+
+  atualizarIndicador(
+    id: number,
+    dados: DadosAtualizacaoIndicador,
+  ) {
+    return requisicao<IndicadorNormativa>(
+      `/normativa/indicadores/${id}/`,
+      {
+        method: 'PUT',
+        body: json(dados),
+      },
+    );
+  },
+
+  listarRegrasCalculo: (indicadorId?: number) =>
+    requisicao<RegraCalculo[]>(
+      '/normativa/regras/' +
+      (indicadorId !== undefined
+        ? `?indicador=${indicadorId}`
+        : '')
+    ),
+
+  configurarRegraCalculo(dados: DadosRegraCalculo) {
+    return requisicao<RegraCalculo>(
+      '/normativa/regras/',
+      {
+        method: 'POST',
+        body: json(dados),
+      },
+    );
+  },
+
+  listarCiclos: () => requisicao<ListaCiclos>('/apuracao/ciclos/'),
+
+  calcularCiclo: (identificador: string) =>
+    requisicao<ResultadosApuracao>(`/apuracao/ciclos/${identificador}/calcular/`, {
+      method: 'POST',
+    }),
+
+  homologarCiclo: (identificador: string, confirmarZerados: boolean) =>
+    requisicao<ResultadosApuracao>(`/apuracao/ciclos/${identificador}/homologar/`, {
+      method: 'POST',
+      body: json({ confirmar_zerados: confirmarZerados }),
+    }),
+
+  listarResultados: (ano: number, mes: number) =>
+    requisicao<ResultadosApuracao>(`/apuracao/resultados/?ano=${ano}&mes=${mes}`),
+
+  resumoApuracao: (ano: number, mes: number) =>
+    requisicao<ResumoApuracao>(`/apuracao/resumo/?ano=${ano}&mes=${mes}`),
+
+  abrirCiclo: (ano: number, mes: number) =>
+    requisicao<CicloApuracao>('/apuracao/ciclos/', {
+      method: 'POST',
+      body: json({ ano, mes }),
+    }),
+
+  encerrarCiclo: (identificador: string) =>
+    requisicao<CicloApuracao>(`/apuracao/ciclos/${identificador}/encerrar/`, {
+      method: 'POST',
+    }),
+
+  listarRegistros: (filtro: { ano: number; mes: number; status?: string; avaliado?: string }) => {
+    const params = new URLSearchParams({
+      ano: String(filtro.ano),
+      mes: String(filtro.mes),
+    });
+    if (filtro.status) params.set('status', filtro.status);
+    if (filtro.avaliado) params.set('avaliado', filtro.avaliado);
+    return requisicao<RegistroIndicador[]>(`/coleta/registros/?${params}`);
+  },
+
+  salvarRegistro: (id: string, dados: { valor: number; observacoes?: string }) =>
+    requisicao<RegistroIndicador>(`/coleta/registros/${id}/`, {
+      method: 'PATCH',
+      body: json(dados),
+    }),
+
+  enviarRegistros: (dados: { ano: number; mes: number; ids?: string[]; avaliado?: string }) =>
+    requisicao<RegistroIndicador[]>('/coleta/registros/enviar/', {
+      method: 'POST',
+      body: json(dados),
+    }),
+
+  listarIndicadoresParaColeta: (filtro: { ano: number; mes: number; tipoUnidade?: string }) => {
+    const params = new URLSearchParams({
+      ano: String(filtro.ano),
+      mes: String(filtro.mes),
+    });
+    if (filtro.tipoUnidade) params.set('tipo_unidade', filtro.tipoUnidade);
+    return requisicao<IndicadorParaColeta[]>(`/normativa/coleta/indicadores/?${params}`);
+  },
 };
+
+export interface CicloApuracao {
+  identificador: string;
+  ano: number;
+  mes: number;
+  label: string;
+  status: 'aberto' | 'encerrado';
+  aberto_em: string;
+  encerrado_em: string | null;
+}
+
+export interface ListaCiclos {
+  progresso: { aberto: number; encerrado: number };
+  ciclos: CicloApuracao[];
+}
+
+export interface PendenciaZerada {
+  avaliado_id: string;
+  avaliado_nome: string;
+  indicador_id: number;
+  indicador_codigo: string;
+  indicador_nome: string;
+  motivo: string;
+}
+
+export interface IndicadorApurado {
+  indicador_id: number;
+  indicador_codigo: string;
+  indicador_nome: string;
+  nivel: string;
+  forma_calculo: string;
+  valor: string | null;
+  meta: string | null;
+  peso_vigente: string;
+  nota: string | null;
+  pontos: string | null;
+  regra: string;
+  pendente_zerar: boolean;
+  zerado: boolean;
+  motivo: string;
+}
+
+export interface ResultadoAvaliadoApi {
+  avaliado_id: string;
+  avaliado_nome: string;
+  unidade_id: string;
+  distrito_id: string;
+  nota: string;
+  indicadores: IndicadorApurado[];
+}
+
+export interface ResultadosApuracao {
+  ano: number;
+  mes: number;
+  situacao: 'nao_calculada' | 'calculada' | 'publicada';
+  publicada: boolean;
+  avaliados: ResultadoAvaliadoApi[];
+  pendencias: PendenciaZerada[];
+}
+
+export interface NotaTerritorial {
+  nota: string;
+  quantidade: number;
+}
+
+export interface ResumoApuracao {
+  ano: number;
+  mes: number;
+  situacao: 'nao_calculada' | 'calculada' | 'publicada';
+  publicada: boolean;
+  unidades: (NotaTerritorial & { unidade_id: string; distrito_id: string })[];
+  distritos: (NotaTerritorial & { distrito_id: string })[];
+}
+
+export interface IndicadorParaColeta {
+  codigo: string;
+  nome: string;
+  formula: string;
+  unidade_medida: string;
+  meta: string | null;
+  forma_calculo: string;
+  pai_codigo: string;
+  nivel: string;
+}

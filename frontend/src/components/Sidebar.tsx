@@ -13,7 +13,7 @@ const ITENS: NavItem[] = [
   { to: '/dashboard', label: 'Dashboard' },
   { to: '/indicadores', label: 'Indicadores' },
   { to: '/preenchimento', label: 'Preenchimento', perfis: ['gestor'] },
-  { to: '/validacao', label: 'Validação', perfis: ['coordenador', 'seab'] },
+  { to: '/validacao', label: 'Homologação', perfis: ['seab'] },
   { to: '/fechamento', label: 'Fechamento', perfis: ['seab'] },
   { to: '/configuracao-indicadores', label: 'Configuração de Indicadores', perfis: ['configurador'] },
   { to: '/usuarios-permissoes', label: 'Usuários e Permissões', perfis: ['configurador', 'seab'] },
@@ -26,15 +26,6 @@ export function Sidebar() {
   const itensVisiveis = ITENS.filter((item) => {
     if (!podeAcessarRota(usuarioLogado, item.to)) {
       return false;
-    }
-
-    // Mantém temporariamente as regras existentes
-    // nas rotas ainda não migradas para permissões.
-    if (
-      item.to === '/configuracao-indicadores' ||
-      item.to === '/auditoria'
-    ) {
-      return true;
     }
 
     return !item.perfis || item.perfis.includes(perfilAtual);

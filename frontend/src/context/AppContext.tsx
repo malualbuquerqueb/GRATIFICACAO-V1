@@ -3,23 +3,21 @@ import type {
   PerfilId,
   RegistroIndicador,
   AuditoriaEntrada,
-  HistoricoEntrada,
   Distrito,
   Unidade,
   Usuario,
   StatusCadastro,
+  Competencia,
 } from '../types';
 import {
   PERFIS,
   USUARIOS,
   DISTRITOS,
   UNIDADES,
-  COMPETENCIAS,
-  COMPETENCIA_ATUAL_ID,
-  REGISTROS_INICIAIS,
   AUDITORIA_INICIAL,
 } from '../data/mockData';
 import { api, ErroApi } from '../services/api';
+import type { CicloApuracao } from '../services/api';
 import type { DadosUnidade, DadosUsuario, ErrosCampos, UsuarioAutenticado } from '../services/api';
 import { normalizarVinculo, proximoId, validarUnidade, validarUsuario } from '../utils/cadastro';
 
@@ -33,6 +31,7 @@ export interface DadosCadastro {
 /** 'api' = dados do backend; 'mock' = backend desligado, usando o mockData nesta sessão. */
 export type FonteCadastro = 'carregando' | 'api' | 'mock';
 export type EstadoAuditoria = | 'carregando' | 'sucesso' | 'sem_permissao' | 'erro';
+export type EstadoCiclos = 'carregando' | 'pronto' | 'erro';
 
 export type ResultadoCadastro = { ok: true } | { ok: false; erros: ErrosCampos };
 
@@ -50,7 +49,8 @@ interface AppContextValue {
   usuarioAtual: string;
   usuarioLogado: UsuarioAutenticado | null;
   competenciaId: string;
-  competencias: typeof COMPETENCIAS;
+  competencias: Competencia[];
+  estadoCiclos: EstadoCiclos;
   registros: RegistroIndicador[];
   auditoria: AuditoriaEntrada[];
   estadoAuditoria: EstadoAuditoria;
@@ -60,12 +60,15 @@ interface AppContextValue {
   entrar: (username: string, password: string) => Promise<void>;
   sair: () => Promise<void>;
   definirCompetencia: (id: string) => void;
-  salvarRascunho: (id: string, valor: number, observacoes?: string) => void;
-  enviarParaRevisao: (id: string) => void;
-  validarRegistro: (id: string) => void;
-  solicitarCorrecao: (id: string, motivo: string) => void;
-  devolverRegistro: (id: string, motivo: string) => void;
-  fecharCompetencia: (competenciaId: string) => void;
+  salvarRascunho: (id: string, valor: number, observacoes?: string) => Promise<RegistroIndicador>;
+  enviarRegistros: (dados: {
+    ano: number;
+    mes: number;
+    ids?: string[];
+    avaliado?: string;
+  }) => Promise<RegistroIndicador[]>;
+  fecharCompetencia: (competenciaId: string) => Promise<void>;
+  abrirCiclo: (ano: number, mes: number) => Promise<void>;
   cadastro: DadosCadastro;
   fonteCadastro: FonteCadastro;
   salvarUnidade: (dados: DadosUnidade, id?: string) => Promise<ResultadoCadastro>;
@@ -80,6 +83,28 @@ const AppContext = createContext<AppContextValue | undefined>(undefined);
 //   const usuario = usuarios.find((u) => u.perfilId === perfil && u.status === 'Ativo');
 //   return usuario?.nome ?? 'Usuário';
 // }
+
+function formatarInstante(iso: string | null): string {
+  if (!iso) return '';
+  const data = new Date(iso);
+  if (Number.isNaN(data.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(data.getDate())}/${pad(data.getMonth() + 1)}/${data.getFullYear()} ${pad(data.getHours())}:${pad(
+    data.getMinutes(),
+  )}`;
+}
+
+function mapearCiclo(ciclo: CicloApuracao): Competencia {
+  return {
+    id: ciclo.identificador,
+    ano: ciclo.ano,
+    mes: ciclo.mes,
+    label: ciclo.label,
+    status: ciclo.status === 'encerrado' ? 'Encerrado' : 'Aberto',
+    abertoEm: formatarInstante(ciclo.aberto_em),
+    encerradoEm: formatarInstante(ciclo.encerrado_em),
+  };
+}
 
 function agora(): string {
   const d = new Date();
@@ -97,17 +122,17 @@ function perfilDoUsuario(usuario: UsuarioAutenticado): PerfilId {
     return 'configurador';
   }
 
+  // Técnico lança e vê Preenchimento. Se também for Avaliado, o lançamento prevalece.
+  if (grupos.includes('Técnico')) {
+    return 'gestor';
+  }
+
   if (grupos.includes('CAM/SECOGE')) {
     return 'seab';
   }
 
-  if (grupos.includes('Avaliado')) {
-    // O grupo Avaliado não distingue gestor de coordenador.
-    // Essa diferenciação deverá vir do vínculo territorial.
-    return 'gestor';
-  }
-
-  return 'gestor';
+  // Gestor e coordenador são avaliados: consultam e recorrem, sem Preenchimento nem Homologação.
+  return 'coordenador';
 }
 
 
@@ -124,10 +149,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const perfilAtual: PerfilId = usuarioLogado
     ? perfilDoUsuario(usuarioLogado)
     : 'gestor';
-  const [competenciaId, setCompetenciaId] = useState(COMPETENCIA_ATUAL_ID);
-  const [registros, setRegistros] = useState<RegistroIndicador[]>(REGISTROS_INICIAIS);
+  const [competenciaId, setCompetenciaId] = useState('');
+  const [registros, setRegistros] = useState<RegistroIndicador[]>([]);
   const [, setAuditoria] = useState<AuditoriaEntrada[]>(AUDITORIA_INICIAL);
-  const [competencias, setCompetencias] = useState(COMPETENCIAS);
+  const [competencias, setCompetencias] = useState<Competencia[]>([]);
+  const [estadoCiclos, setEstadoCiclos] = useState<EstadoCiclos>('carregando');
   const [cadastro, setCadastro] = useState<DadosCadastro>(CADASTRO_MOCK);
   const [fonteCadastro, setFonteCadastro] = useState<FonteCadastro>('carregando');
   const [auditoriaApi, setAuditoriaApi] = useState<AuditoriaEntrada[]>([]);
@@ -250,6 +276,68 @@ useEffect(() => {
     ativo = false;
   };
 }, [autenticado, usuarioLogado?.id]);
+
+  useEffect(() => {
+    if (!autenticado) {
+      setCompetencias([]);
+      setEstadoCiclos('carregando');
+      return;
+    }
+
+    let ativo = true;
+    setEstadoCiclos('carregando');
+
+    api
+      .listarCiclos()
+      .then((resposta) => {
+        if (!ativo) return;
+        const lista = resposta.ciclos.map(mapearCiclo);
+        setCompetencias(lista);
+        setCompetenciaId((atual) => {
+          if (atual && lista.some((ciclo) => ciclo.id === atual)) return atual;
+          const aberto = lista.find((ciclo) => ciclo.status === 'Aberto');
+          return (aberto ?? lista[0])?.id ?? '';
+        });
+        setEstadoCiclos('pronto');
+      })
+      .catch(() => {
+        if (!ativo) return;
+        setCompetencias([]);
+        setEstadoCiclos('erro');
+      });
+
+    return () => {
+      ativo = false;
+    };
+  }, [autenticado, usuarioLogado?.id]);
+
+  useEffect(() => {
+    if (!autenticado || !competenciaId) {
+      setRegistros([]);
+      return;
+    }
+    const [anoTexto, mesTexto] = competenciaId.split('-');
+    const ano = Number(anoTexto);
+    const mes = Number(mesTexto);
+    if (!ano || !mes) {
+      setRegistros([]);
+      return;
+    }
+
+    let ativo = true;
+    api
+      .listarRegistros({ ano, mes })
+      .then((lista) => {
+        if (ativo) setRegistros(lista);
+      })
+      .catch(() => {
+        if (ativo) setRegistros([]);
+      });
+
+    return () => {
+      ativo = false;
+    };
+  }, [autenticado, usuarioLogado?.id, competenciaId]);
 
   const nomePerfilAtual = PERFIS.find((p) => p.id === perfilAtual)?.nome ?? '';
 
@@ -446,17 +534,29 @@ useEffect(() => {
     ]);
   }
 
-  function atualizarRegistro(
-    id: string,
-    updater: (r: RegistroIndicador) => RegistroIndicador,
-  ) {
-    setRegistros((prev) => prev.map((r) => (r.id === id ? updater(r) : r)));
+  function guardarRegistro(atualizado: RegistroIndicador) {
+    setRegistros((prev) =>
+      prev.some((item) => item.id === atualizado.id)
+        ? prev.map((item) => (item.id === atualizado.id ? atualizado : item))
+        : [...prev, atualizado],
+    );
+    return atualizado;
   }
 
-  function addHistorico(r: RegistroIndicador, entrada: Omit<HistoricoEntrada, 'id'>): HistoricoEntrada[] {
-    return [{ ...entrada, id: `h-${r.id}-${r.historico.length + 1}` }, ...r.historico];
+  async function salvarRascunho(id: string, valor: number, observacoes?: string) {
+    return guardarRegistro(await api.salvarRegistro(id, { valor, observacoes }));
   }
 
+  async function enviarRegistros(dados: { ano: number; mes: number; ids?: string[]; avaliado?: string }) {
+    const enviados = await api.enviarRegistros(dados);
+    setRegistros((prev) => {
+      const porId = new Map(enviados.map((item) => [item.id, item]));
+      const idsAtuais = new Set(prev.map((item) => item.id));
+      const atualizados = prev.map((item) => porId.get(item.id) ?? item);
+      return [...atualizados, ...enviados.filter((item) => !idsAtuais.has(item.id))];
+    });
+    return enviados;
+  }
 
   async function entrar(username: string, password: string): Promise<void> {
     const resposta = await api.login(username, password);
@@ -480,6 +580,7 @@ useEffect(() => {
     usuarioAtual,
     competenciaId,
     competencias,
+    estadoCiclos,
     registros,
     // Registros do backend (cadastro) primeiro, depois os desta sessão (indicadores etc.).
     auditoria: auditoriaApi,estadoAuditoria, // <--tela exibirá exclusivamente os registros retornados pelo backend  | [...auditoriaApi, ...auditoria],
@@ -498,144 +599,20 @@ useEffect(() => {
     // sair: () => setAutenticado(false),
     // definirPerfil: (perfil) => setPerfilAtual(perfil),
     definirCompetencia: (id) => setCompetenciaId(id),
-    salvarRascunho: (id, valor, observacoes) => {
-      atualizarRegistro(id, (r) => ({
-        ...r,
-        valorInformado: valor,
-        observacoes,
-        status: 'Rascunho',
-        dataAlteracao: agora().split(' ')[0],
-        historico: addHistorico(r, {
-          usuario: usuarioAtual,
-          dataHora: agora(),
-          valorAnterior: r.valorInformado !== null ? `${r.valorInformado}%` : '—',
-          novoValor: `${valor}% (rascunho)`,
-          motivo: 'Rascunho salvo pelo gestor',
-        }),
-      }));
+    salvarRascunho,
+    enviarRegistros,
+    fecharCompetencia: async (compId) => {
+      const ciclo = mapearCiclo(await api.encerrarCiclo(compId));
+      setCompetencias((prev) => prev.map((item) => (item.id === compId ? ciclo : item)));
     },
-    enviarParaRevisao: (id) => {
-      const registro = registros.find((r) => r.id === id);
-      atualizarRegistro(id, (r) => ({
-        ...r,
-        status: 'Enviado',
-        dataAlteracao: agora().split(' ')[0],
-        historico: addHistorico(r, {
-          usuario: usuarioAtual,
-          dataHora: agora(),
-          valorAnterior: 'Rascunho',
-          novoValor: 'Enviado',
-          motivo: 'Enviado para revisão do coordenador distrital',
-        }),
-      }));
-      if (registro) {
-        registrarAuditoria({
-          usuario: usuarioAtual,
-          operacao: 'Indicador enviado',
-          registroAfetado: `${registro.indicadorCodigo} · ${registro.indicadorNome}`,
-          valorAnterior: 'Rascunho',
-          novoValor: 'Enviado',
-          perfil: PERFIS.find((p) => p.id === perfilAtual)?.nome ?? '',
-          localizacao: registro.unidadeId,
-        });
-      }
-    },
-    validarRegistro: (id) => {
-      const registro = registros.find((r) => r.id === id);
-      atualizarRegistro(id, (r) => ({
-        ...r,
-        status: 'Validado',
-        valorValidado: r.valorInformado,
-        pontos: r.valorInformado !== null ? Math.round(Math.min(r.valorInformado / r.meta, 1) * r.peso * 10) / 10 : null,
-        pontuacaoFinal: r.valorInformado !== null ? Math.round(Math.min(r.valorInformado / r.meta, 1) * r.peso * 10) / 10 : null,
-        dataAlteracao: agora().split(' ')[0],
-        historico: addHistorico(r, {
-          usuario: usuarioAtual,
-          dataHora: agora(),
-          valorAnterior: r.status,
-          novoValor: 'Validado',
-          motivo: 'Validado após conferência dos dados enviados',
-        }),
-      }));
-      if (registro) {
-        registrarAuditoria({
-          usuario: usuarioAtual,
-          operacao: 'Indicador validado',
-          registroAfetado: `${registro.indicadorCodigo} · ${registro.indicadorNome}`,
-          valorAnterior: registro.status,
-          novoValor: 'Validado',
-          perfil: PERFIS.find((p) => p.id === perfilAtual)?.nome ?? '',
-          localizacao: registro.unidadeId,
-        });
-      }
-    },
-    solicitarCorrecao: (id, motivo) => {
-      const registro = registros.find((r) => r.id === id);
-      atualizarRegistro(id, (r) => ({
-        ...r,
-        status: 'Em revisão',
-        observacoes: motivo,
-        dataAlteracao: agora().split(' ')[0],
-        historico: addHistorico(r, {
-          usuario: usuarioAtual,
-          dataHora: agora(),
-          valorAnterior: r.status,
-          novoValor: 'Em revisão',
-          motivo,
-        }),
-      }));
-      if (registro) {
-        registrarAuditoria({
-          usuario: usuarioAtual,
-          operacao: 'Correção solicitada',
-          registroAfetado: `${registro.indicadorCodigo} · ${registro.indicadorNome}`,
-          valorAnterior: registro.status,
-          novoValor: 'Em revisão',
-          perfil: PERFIS.find((p) => p.id === perfilAtual)?.nome ?? '',
-          localizacao: registro.unidadeId,
-        });
-      }
-    },
-    devolverRegistro: (id, motivo) => {
-      const registro = registros.find((r) => r.id === id);
-      atualizarRegistro(id, (r) => ({
-        ...r,
-        status: 'Devolvido',
-        observacoes: motivo,
-        dataAlteracao: agora().split(' ')[0],
-        historico: addHistorico(r, {
-          usuario: usuarioAtual,
-          dataHora: agora(),
-          valorAnterior: r.status,
-          novoValor: 'Devolvido',
-          motivo,
-        }),
-      }));
-      if (registro) {
-        registrarAuditoria({
-          usuario: usuarioAtual,
-          operacao: 'Indicador devolvido',
-          registroAfetado: `${registro.indicadorCodigo} · ${registro.indicadorNome}`,
-          valorAnterior: registro.status,
-          novoValor: 'Devolvido',
-          perfil: PERFIS.find((p) => p.id === perfilAtual)?.nome ?? '',
-          localizacao: registro.unidadeId,
-        });
-      }
-    },
-    fecharCompetencia: (compId) => {
+    abrirCiclo: async (ano, mes) => {
+      const ciclo = mapearCiclo(await api.abrirCiclo(ano, mes));
       setCompetencias((prev) =>
-        prev.map((c) => (c.id === compId ? { ...c, status: 'Fechado' } : c)),
+        [ciclo, ...prev.filter((item) => item.id !== ciclo.id)].sort(
+          (a, b) => b.ano - a.ano || b.mes - a.mes,
+        ),
       );
-      registrarAuditoria({
-        usuario: usuarioAtual,
-        operacao: 'Competência fechada',
-        registroAfetado: `Competência ${compId}`,
-        valorAnterior: 'Em revisão',
-        novoValor: 'Fechado',
-        perfil: PERFIS.find((p) => p.id === perfilAtual)?.nome ?? '',
-        localizacao: 'Município',
-      });
+      setCompetenciaId(ciclo.id);
     },
   };
 

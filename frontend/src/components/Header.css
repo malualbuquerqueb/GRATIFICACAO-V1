@@ -58,7 +58,8 @@
   color: var(--color-info);
 }
 
-.header-comp-status--fechado {
+.header-comp-status--fechado,
+.header-comp-status--encerrado {
   background: #e7e5f3;
   color: #4c3a92;
 }

@@ -196,6 +196,33 @@
   font-variant-numeric: tabular-nums;
 }
 
+.auditoria-valores {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  min-width: 220px;
+}
+
+.auditoria-valores div {
+  display: grid;
+  grid-template-columns: minmax(110px, 1fr) minmax(110px, 1fr);
+  gap: 8px;
+}
+
+.auditoria-valores dt {
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+
+.auditoria-valores dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.auditoria-vazio {
+  color: var(--color-text-muted);
+}
+
 /* Filtros */
 .filter-bar {
   display: flex;
@@ -439,4 +466,130 @@
   padding: 6px 10px;
   font-size: 12.5px;
   font-weight: 600;
+}
+
+/* Seletor padronizado do sistema */
+
+.select-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-start;
+}
+
+.select-field-label {
+  font-size: 10.5px;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.select-control {
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  padding: 5px 8px;
+  font-size: 12.5px;
+  font-family: inherit;
+  background: var(--color-surface);
+  color: var(--color-text);
+  min-width: 150px;
+}
+
+.select-control:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.select-control:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.select-field--normativa {
+  margin-bottom: 14px;
+}
+
+.select-field--normativa .select-control {
+  min-width: 200px;
+  max-width: 100%;
+}
+
+/* Formulário de cadastro de normativa */
+
+.form-normativa {
+  margin-top: 20px;
+  padding: 20px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.form-normativa h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  color: var(--color-text);
+}
+
+.form-normativa > .field-hint {
+  margin-bottom: 20px;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.form-normativa fieldset {
+  border: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.form-normativa-acoes {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-border-strong);
+}
+
+.form-normativa-erro {
+  padding: 12px;
+  margin-bottom: 16px;
+  border: 1px solid var(--color-danger);
+  border-radius: var(--radius);
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
+  font-size: 13px;
+}
+
+.alerta {
+  background: var(--color-warning-bg);
+  border: 1px solid #e4d2ae;
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  margin-bottom: 16px;
+  color: var(--color-text);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.alerta strong {
+  color: var(--color-warning);
+}
+
+.alerta label {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 10px;
+}
+
+@media (max-width: 600px) {
+  .form-normativa .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .form-normativa .form-field.span-2 {
+    grid-column: span 1;
+  }
 }

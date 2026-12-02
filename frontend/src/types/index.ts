@@ -17,7 +17,7 @@ export type StatusIndicador =
   | 'Validado'
   | 'Fechado';
 
-export type StatusCompetencia = 'Aberto' | 'Em revisão' | 'Fechado';
+export type StatusCompetencia = 'Aberto' | 'Encerrado';
 
 export interface Distrito {
   id: string;
@@ -51,7 +51,10 @@ export interface Competencia {
   id: string; // ex: '2026-09'
   label: string; // ex: 'Setembro/2026'
   status: StatusCompetencia;
-  dataPrevistaFechamento: string;
+  ano: number;
+  mes: number;
+  abertoEm: string;
+  encerradoEm: string;
 }
 
 export interface HistoricoEntrada {
@@ -90,13 +93,15 @@ export interface RegistroIndicador {
   indicadorCodigo: string;
   indicadorNome: string;
   subindicador?: string;
+  avaliadoId?: string;
+  avaliadoNome?: string;
   unidadeId: string;
   distritoId: string;
   competenciaId: string;
-  meta: number;
+  meta: number | null;
   valorInformado: number | null;
   valorValidado: number | null;
-  peso: number;
+  peso: number | null;
   pontos: number | null;
   pontuacaoFinal: number | null;
   status: StatusIndicador;
@@ -112,6 +117,9 @@ export interface AuditoriaEntrada {
   data: string;
   horario: string;
   operacao: string;
+  componente?: string;
+  entidade?: string;
+  identificador?: string;
   registroAfetado: string;
   valorAnterior: string;
   novoValor: string;
