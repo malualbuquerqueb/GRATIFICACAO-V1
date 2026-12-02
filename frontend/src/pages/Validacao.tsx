@@ -268,7 +268,7 @@ export function Validacao() {
                             {item.nivel ? ` · ${NIVEIS[item.nivel] ?? item.nivel}` : ''}
                           </div>
                         </td>
-                        <td>{FORMAS[item.forma_calculo] ?? item.forma_calculo || '—'}</td>
+                        <td>{(FORMAS[item.forma_calculo] ?? item.forma_calculo) || '—'}</td>
                         <td className="cell-num">{exibir(item.valor, 2)}</td>
                         <td className="cell-num">{exibir(item.meta, 2)}</td>
                         <td className="cell-num">{exibir(item.peso_vigente, 2)}</td>
