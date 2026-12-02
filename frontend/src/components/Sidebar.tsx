@@ -11,6 +11,7 @@ interface NavItem {
 
 const ITENS: NavItem[] = [
   { to: '/dashboard', label: 'Dashboard' },
+  { to: '/minha-pontuacao', label: 'Minha pontuação' },
   { to: '/indicadores', label: 'Indicadores' },
   { to: '/preenchimento', label: 'Preenchimento', perfis: ['gestor'] },
   { to: '/validacao', label: 'Homologação', perfis: ['seab'] },

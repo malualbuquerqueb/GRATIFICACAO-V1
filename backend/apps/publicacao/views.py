@@ -1,3 +1,1 @@
-from django.shortcuts import render
-
-# Create your views here.
+"""O HTTP da publicação está em api.py."""

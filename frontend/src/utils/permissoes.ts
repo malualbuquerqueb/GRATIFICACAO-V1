@@ -7,7 +7,14 @@ const PERMISSOES_ROTAS: Record<string, string> = {
   '/fechamento': 'acesso.encerrar_ciclo',
   '/configuracao-indicadores': 'acesso.cadastrar_indicador',
   '/auditoria': 'acesso.consultar_auditoria',
+  '/minha-pontuacao': 'acesso.consultar_propria_pontuacao',
 };
+
+const PERMISSOES_EXPORTAR = [
+  'acesso.registrar_resultado',
+  'acesso.homologar_resultado',
+  'acesso.publicar_resultado',
+];
 
 const ROTAS_PUBLICAS_PARA_AUTENTICADOS = new Set([
   '/dashboard',
@@ -31,4 +38,10 @@ export function podeAcessarRota(
   if (!permissao) return false;
 
   return usuario.permissoes.includes(permissao);
+}
+
+export function podeExportarResultados(usuario: UsuarioAutenticado | null): boolean {
+  if (!usuario) return false;
+  if (usuario.is_superuser) return true;
+  return PERMISSOES_EXPORTAR.some((permissao) => usuario.permissoes.includes(permissao));
 }

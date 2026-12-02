@@ -143,6 +143,35 @@ async function requisicao<T>(
   return corpo as T;
 }
 
+function nomeDoArquivo(resposta: Response, reserva: string) {
+  const disposicao = resposta.headers.get('Content-Disposition') ?? '';
+  const encontrado = /filename="([^"]+)"/.exec(disposicao);
+  return encontrado?.[1] || reserva;
+}
+
+async function baixarCsv(caminho: string, nomeReserva: string): Promise<void> {
+  const resposta = await fetch(`${BASE}${caminho}`, { credentials: 'same-origin' });
+  if (!resposta.ok) {
+    const texto = await resposta.text();
+    let corpo: unknown = null;
+    try {
+      corpo = texto ? JSON.parse(texto) : null;
+    } catch {
+      corpo = null;
+    }
+    throw new ErroApi(resposta.status, normalizarErros(corpo));
+  }
+  const blob = await resposta.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = nomeDoArquivo(resposta, nomeReserva);
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
 
 // A API devolve null em campos vazios; os tipos do front usam campos opcionais.
 function semNulos<T extends object>(obj: T): T {
@@ -367,6 +396,18 @@ export const api = {
     if (filtro.tipoUnidade) params.set('tipo_unidade', filtro.tipoUnidade);
     return requisicao<IndicadorParaColeta[]>(`/normativa/coleta/indicadores/?${params}`);
   },
+
+  listarCompetenciasPublicadas: () =>
+    requisicao<CompetenciaPublicada[]>('/publicacao/competencias/'),
+
+  minhaPontuacao: (ano: number, mes: number) =>
+    requisicao<MinhaPontuacao>(`/publicacao/minha-pontuacao/?ano=${ano}&mes=${mes}`),
+
+  exportarResultados: (ano: number, mes: number) =>
+    baixarCsv(
+      `/publicacao/exportar/?ano=${ano}&mes=${mes}`,
+      `resultados-${ano}-${String(mes).padStart(2, '0')}.csv`,
+    ),
 };
 
 export interface CicloApuracao {
@@ -440,6 +481,37 @@ export interface ResumoApuracao {
   publicada: boolean;
   unidades: (NotaTerritorial & { unidade_id: string; distrito_id: string })[];
   distritos: (NotaTerritorial & { distrito_id: string })[];
+}
+
+export interface CompetenciaPublicada {
+  ano: number;
+  mes: number;
+  label: string;
+  publicada_em: string | null;
+}
+
+export interface IndicadorPublicado {
+  indicador_codigo: string;
+  indicador_nome: string;
+  forma_calculo: string;
+  regra: string;
+  valor: string | null;
+  meta: string | null;
+  peso: string | null;
+  pontos: string | null;
+}
+
+export interface MinhaPontuacao {
+  ano: number;
+  mes: number;
+  avaliado_id: string;
+  avaliado_nome: string;
+  nota: string;
+  unidade_id: string;
+  distrito_id: string;
+  nota_unidade: string | null;
+  nota_distrito: string | null;
+  indicadores: IndicadorPublicado[];
 }
 
 export interface IndicadorParaColeta {
