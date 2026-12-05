@@ -1,14 +1,18 @@
-"""Contrato da coleta com a apuração.
+"""Contrato da coleta com a apuração e com o recurso.
 
-A apuração importa só este módulo para ler o que foi lançado. Este arquivo não
-importa a apuração: quem precisa saber se o ciclo está aberto é o services,
-via apps.apuracao.interface. Os dois contratos não se importam.
+A apuração importa só este módulo para ler o que foi lançado. O recurso
+deferido grava o valor corrigido por ``corrigir_valor`` e depois pede o
+recálculo à apuração. Este arquivo não importa a apuração: quem precisa saber
+se o ciclo está aberto é o services, via apps.apuracao.interface.
 """
 
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
-from .models import RegistroIndicador
+from django.core.exceptions import ValidationError
+from django.db import transaction
+
+from .models import HistoricoRegistro, RegistroIndicador
 
 
 @dataclass(frozen=True)
@@ -62,3 +66,64 @@ def registros_da_competencia(ano, mes):
         )
         for registro in consulta
     ]
+
+
+def corrigir_valor(ano, mes, avaliado_id, indicador_id, valor, usuario=None):
+    """Grava o valor corrigido de um lançamento já enviado.
+
+    O ciclo da competência está encerrado: o técnico não altera mais o
+    registro. Quem chama é o julgamento deferido do recurso, que em seguida
+    recalcula a nota. Devolve o valor gravado, com duas casas decimais.
+    """
+    try:
+        ano_i = int(ano)
+        mes_i = int(mes)
+        indicador = int(indicador_id)
+    except (TypeError, ValueError):
+        raise ValidationError({"valor_corrigido": "Não foi possível localizar o lançamento."}) from None
+    numero = _decimal_corrigido(valor)
+    with transaction.atomic():
+        try:
+            registro = RegistroIndicador.objects.select_for_update().get(
+                ano=ano_i,
+                mes=mes_i,
+                avaliado_id=str(avaliado_id),
+                indicador_id=indicador,
+            )
+        except RegistroIndicador.DoesNotExist:
+            raise ValidationError(
+                {"valor_corrigido": "Não há lançamento deste indicador para corrigir."}
+            ) from None
+        anterior = registro.valor
+        registro.valor = numero
+        registro.full_clean()
+        registro.save(update_fields=["valor", "atualizado_em"])
+        usuario_id, usuario_nome = _autor(usuario)
+        HistoricoRegistro.objects.create(
+            registro=registro,
+            usuario_id=usuario_id,
+            usuario_nome=usuario_nome,
+            valor_anterior="" if anterior is None else format(anterior, "f"),
+            novo_valor=format(numero, "f"),
+            motivo="Valor corrigido no julgamento do recurso",
+        )
+    return numero
+
+
+def _decimal_corrigido(valor):
+    if valor is None or (isinstance(valor, str) and not valor.strip()):
+        raise ValidationError({"valor_corrigido": "Informe o valor corrigido."})
+    try:
+        numero = valor if isinstance(valor, Decimal) else Decimal(str(valor).strip())
+    except (InvalidOperation, ValueError):
+        raise ValidationError({"valor_corrigido": "Informe um número."}) from None
+    if numero < 0:
+        raise ValidationError({"valor_corrigido": "O valor corrigido não pode ser negativo."})
+    return numero.quantize(Decimal("0.01"))
+
+
+def _autor(usuario):
+    if usuario is None or getattr(usuario, "pk", None) is None:
+        return None, ""
+    nome = (usuario.get_full_name() or "").strip()
+    return usuario.pk, nome or usuario.get_username()

@@ -43,3 +43,18 @@ source_modules =
     apps
 forbidden_modules =
     sggd
+
+[importlinter:contract:apuracao-nao-importa-recurso-nem-pagamento]
+name = A apuração não importa recurso nem pagamento (nem pela interface)
+type = forbidden
+source_modules =
+    apps.apuracao
+forbidden_modules =
+    apps.recurso
+    apps.pagamento
+ignore_imports =
+    apps.apuracao.tests -> apps.recurso.**
+    apps.apuracao.tests -> apps.pagamento.**
+    apps.apuracao.tests.** -> apps.recurso.**
+    apps.apuracao.tests.** -> apps.pagamento.**
+unmatched_ignore_imports_alerting = none

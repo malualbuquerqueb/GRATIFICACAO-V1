@@ -26,6 +26,7 @@ __all__ = [
     "ResultadoApurado",
     "ciclo_aberto",
     "competencias_publicadas",
+    "data_publicacao",
     "recalcular_avaliado",
     "resultado_do_avaliado",
     "resultados_publicados",
@@ -64,3 +65,25 @@ def competencias_publicadas():
         {"ano": item.ano, "mes": item.mes, "publicada_em": item.publicada_em}
         for item in consulta
     ]
+
+
+def data_publicacao(ano, mes):
+    """Instante da publicação da competência, ou None se ela não está publicada.
+
+    O recurso conta o prazo de 5 dias corridos a partir desta data. Ano ou mês
+    que não sejam números também devolvem None.
+    """
+    try:
+        ano_i = int(ano)
+        mes_i = int(mes)
+    except (TypeError, ValueError):
+        return None
+    return (
+        Homologacao.objects.filter(
+            ano=ano_i,
+            mes=mes_i,
+            situacao=SituacaoApuracao.PUBLICADA,
+        )
+        .values_list("publicada_em", flat=True)
+        .first()
+    )
