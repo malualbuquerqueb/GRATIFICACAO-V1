@@ -18,6 +18,8 @@ const PERMISSOES_EXPORTAR = [
   'acesso.publicar_resultado',
 ];
 
+const PERMISSOES_CADASTRO = ['acesso.cadastrar_unidade', 'acesso.cadastrar_avaliado'];
+
 const ROTAS_PUBLICAS_PARA_AUTENTICADOS = new Set([
   '/dashboard',
   '/indicadores',
@@ -33,6 +35,10 @@ export function podeAcessarRota(
 
   if (ROTAS_PUBLICAS_PARA_AUTENTICADOS.has(rota)) {
     return true;
+  }
+
+  if (rota === '/usuarios-permissoes') {
+    return PERMISSOES_CADASTRO.some((permissao) => usuario.permissoes.includes(permissao));
   }
 
   const permissao = PERMISSOES_ROTAS[rota];
