@@ -8,6 +8,8 @@ const PERMISSOES_ROTAS: Record<string, string> = {
   '/configuracao-indicadores': 'acesso.cadastrar_indicador',
   '/auditoria': 'acesso.consultar_auditoria',
   '/minha-pontuacao': 'acesso.consultar_propria_pontuacao',
+  '/analise-recursos': 'acesso.julgar_recurso',
+  '/envio-folha': 'acesso.enviar_resultado_folha',
 };
 
 const PERMISSOES_EXPORTAR = [
@@ -38,6 +40,12 @@ export function podeAcessarRota(
   if (!permissao) return false;
 
   return usuario.permissoes.includes(permissao);
+}
+
+export function podeApresentarRecurso(usuario: UsuarioAutenticado | null): boolean {
+  if (!usuario) return false;
+  if (usuario.is_superuser) return true;
+  return usuario.permissoes.includes('acesso.apresentar_recurso');
 }
 
 export function podeExportarResultados(usuario: UsuarioAutenticado | null): boolean {
