@@ -172,6 +172,37 @@ async function baixarCsv(caminho: string, nomeReserva: string): Promise<void> {
   URL.revokeObjectURL(url);
 }
 
+async function baixarCsvPost(caminho: string, corpo: unknown, nomeReserva: string): Promise<void> {
+  await prepararCsrf();
+  const headers = new Headers({ 'Content-Type': 'application/json' });
+  if (csrfToken) headers.set('X-CSRFToken', csrfToken);
+  const resposta = await fetch(`${BASE}${caminho}`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers,
+    body: JSON.stringify(corpo),
+  });
+  if (!resposta.ok) {
+    const texto = await resposta.text();
+    let dados: unknown = null;
+    try {
+      dados = texto ? JSON.parse(texto) : null;
+    } catch {
+      dados = null;
+    }
+    throw new ErroApi(resposta.status, normalizarErros(dados));
+  }
+  const blob = await resposta.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = nomeDoArquivo(resposta, nomeReserva);
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
 
 // A API devolve null em campos vazios; os tipos do front usam campos opcionais.
 function semNulos<T extends object>(obj: T): T {
@@ -408,6 +439,46 @@ export const api = {
       `/publicacao/exportar/?ano=${ano}&mes=${mes}`,
       `resultados-${ano}-${String(mes).padStart(2, '0')}.csv`,
     ),
+
+  listarRecursos: (filtro: { ano: number; mes: number; status?: string }) => {
+    const params = new URLSearchParams({
+      ano: String(filtro.ano),
+      mes: String(filtro.mes),
+    });
+    if (filtro.status) params.set('status', filtro.status);
+    return requisicao<Recurso[]>(`/recurso/recursos/?${params}`);
+  },
+
+  apresentarRecurso: (dados: {
+    ano: number;
+    mes: number;
+    indicador_codigo?: string;
+    indicador_id?: number;
+    motivo: string;
+  }) =>
+    requisicao<Recurso>('/recurso/recursos/', {
+      method: 'POST',
+      body: json(dados),
+    }),
+
+  julgarRecurso: (
+    id: number,
+    dados: { decisao: 'deferido' | 'indeferido'; justificativa: string; valor_corrigido?: string },
+  ) =>
+    requisicao<Recurso>(`/recurso/recursos/${id}/julgar/`, {
+      method: 'POST',
+      body: json(dados),
+    }),
+
+  listarRemessas: (ano: number, mes: number) =>
+    requisicao<RemessaFolha[]>(`/pagamento/remessas/?ano=${ano}&mes=${mes}`),
+
+  gerarRemessa: (ano: number, mes: number) =>
+    baixarCsvPost(
+      '/pagamento/remessas/',
+      { ano, mes },
+      `remessa-${ano}-${String(mes).padStart(2, '0')}.csv`,
+    ),
 };
 
 export interface CicloApuracao {
@@ -512,6 +583,36 @@ export interface MinhaPontuacao {
   nota_unidade: string | null;
   nota_distrito: string | null;
   indicadores: IndicadorPublicado[];
+}
+
+export interface Recurso {
+  id: number;
+  ano: number;
+  mes: number;
+  avaliado_id: string;
+  avaliado_nome: string;
+  indicador_id: number;
+  indicador_codigo: string;
+  indicador_nome: string;
+  motivo: string;
+  status: 'aberto' | 'deferido' | 'indeferido';
+  valor_original: string | null;
+  valor_corrigido: string | null;
+  justificativa: string;
+  apresentado_em: string;
+  julgado_em: string | null;
+}
+
+export interface RemessaFolha {
+  id: number;
+  ano: number;
+  mes: number;
+  gerada_em: string;
+  usuario_id: number;
+  usuario_nome: string;
+  quantidade_linhas: number;
+  quantidade_fora: number;
+  arquivo: string;
 }
 
 export interface IndicadorParaColeta {

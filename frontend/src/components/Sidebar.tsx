@@ -16,6 +16,8 @@ const ITENS: NavItem[] = [
   { to: '/preenchimento', label: 'Preenchimento', perfis: ['gestor'] },
   { to: '/validacao', label: 'Homologação', perfis: ['seab'] },
   { to: '/fechamento', label: 'Fechamento', perfis: ['seab'] },
+  { to: '/analise-recursos', label: 'Análise de recursos' },
+  { to: '/envio-folha', label: 'Envio para a folha' },
   { to: '/configuracao-indicadores', label: 'Configuração de Indicadores', perfis: ['configurador'] },
   { to: '/usuarios-permissoes', label: 'Usuários e Permissões', perfis: ['configurador', 'seab'] },
   { to: '/auditoria', label: 'Auditoria' },

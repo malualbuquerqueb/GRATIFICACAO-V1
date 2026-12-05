@@ -14,6 +14,8 @@ urlpatterns = [
     path("api/apuracao/", include("apps.apuracao.urls")),
     path("api/publicacao/", include("apps.publicacao.urls")),
     path("api/coleta/", include("apps.coleta.urls")),
+    path("api/recurso/", include("apps.recurso.urls")),
+    path("api/pagamento/", include("apps.pagamento.urls")),
     path("health/", health, name="health"),
     path("observability-check/", observability_check,name="observability-check",),
 ]

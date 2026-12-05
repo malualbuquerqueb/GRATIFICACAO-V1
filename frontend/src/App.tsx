@@ -13,6 +13,8 @@ import { Fechamento } from './pages/Fechamento';
 import { ConfiguracaoIndicadores } from './pages/ConfiguracaoIndicadores';
 import { UsuariosPermissoes } from './pages/UsuariosPermissoes';
 import { Auditoria } from './pages/Auditoria';
+import { AnaliseRecursos } from './pages/AnaliseRecursos';
+import { EnvioFolha } from './pages/EnvioFolha';
 import {Navigate} from 'react-router-dom'
 import { RotaComPermissao } from './components/RotaComPermissao';
 import './components/ui.css';
@@ -44,6 +46,8 @@ export default function App() {
                 element={<RotaComPermissao rota="/usuarios-permissoes"> <UsuariosPermissoes /> </RotaComPermissao>}
               />
               <Route path="/auditoria" element={<RotaComPermissao rota="/auditoria"> <Auditoria /> </RotaComPermissao>} />
+              <Route path="/analise-recursos" element={<RotaComPermissao rota="/analise-recursos"><AnaliseRecursos /></RotaComPermissao>} />
+              <Route path="/envio-folha" element={<RotaComPermissao rota="/envio-folha"><EnvioFolha /></RotaComPermissao>} />
             </Route>
           </Route>
 
